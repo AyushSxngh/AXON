@@ -19,6 +19,13 @@ import AppKit
     var inspectorTab = "Decisions"
     var schema = ""
     var customSchema = false
+    var draftReplyText: [UUID: String] = [:]
+    var isDraftingReply: [UUID: Bool] = [:]
+    var draftReplyPhase: [UUID: String] = [:]
+    var draftReplyErrors: [UUID: String] = [:]
+    var replyModelLoaded = false
+    var selectedTone = ReplyTone.professional
+    @ObservationIgnored private var replyTasks: [UUID: Task<Void, Never>] = [:]
     var schemaPrompt = ""
     var isGeneratingSchema = false
     var schemaGenerationError: String?
@@ -35,6 +42,64 @@ import AppKit
         selection = conversations.first?.id
         if conversations.isEmpty { newConversation() }
         else { syncSchema() }
+    }
+    func startDraftReply(for message: Message) {
+        guard replyTasks[message.id] == nil else { return }
+        replyTasks[message.id] = Task {
+            await draftReply(for: message)
+            replyTasks[message.id] = nil
+        }
+    }
+    func cancelDraftReply(for id: UUID) { replyTasks[id]?.cancel() }
+    func draftReply(for message: Message) async {
+        guard online, let prediction = message.prediction, isDraftingReply[message.id] != true else { return }
+        isDraftingReply[message.id] = true
+        draftReplyErrors[message.id] = nil
+        draftReplyPhase[message.id] = replyModelLoaded ? "Drafting…" : "Loading model…"
+        defer {
+            isDraftingReply[message.id] = nil
+            draftReplyPhase[message.id] = nil
+        }
+        let phaseTask = Task {
+            if !self.replyModelLoaded {
+                try? await Task.sleep(for: .milliseconds(900))
+                if !Task.isCancelled && self.isDraftingReply[message.id] == true {
+                    self.draftReplyPhase[message.id] = "Drafting…"
+                }
+            }
+        }
+        defer { phaseTask.cancel() }
+        do {
+            try Task.checkCancellation()
+            var request = URLRequest(url: endpoint.appending(path: "api/reply/draft"))
+            request.httpMethod = "POST"
+            request.timeoutInterval = 40
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(ReplyRequest(message: message.text, answers: prediction.answers, tone: selectedTone.rawValue))
+            let (data, response) = try await URLSession.shared.data(for: request)
+            try Task.checkCancellation()
+            let reply = try JSONDecoder().decode(ReplyResponse.self, from: data)
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  reply.status == "success", let text = reply.draft, !text.isEmpty else {
+                throw NSError(domain: "Laya", code: 1, userInfo: [NSLocalizedDescriptionKey: reply.error ?? "Could not generate a draft."])
+            }
+            replyModelLoaded = true
+            draftReplyText[message.id] = text
+        } catch {
+            if !Task.isCancelled { draftReplyErrors[message.id] = error.localizedDescription }
+        }
+    }
+    private func discardDrafts(for messages: [Message]) {
+        for message in messages {
+            cancelDraftReply(for: message.id)
+            draftReplyText[message.id] = nil
+            draftReplyPhase[message.id] = nil
+            draftReplyErrors[message.id] = nil
+        }
+    }
+    func copyDraftReply(for id: UUID) {
+        guard let text = draftReplyText[id] else { return }
+        do { try copyText(text) } catch { failure = error.localizedDescription }
     }
     func copyMarkdownSummary(for message: Message) {
         do { try copyText(VerdictExport.markdown(for: message)) }
@@ -74,6 +139,7 @@ import AppKit
     }
     func deleteConversation(_ id: UUID) {
         guard !busy else { return }
+        discardDrafts(for: conversations.first(where: { $0.id == id })?.messages ?? [])
         conversations.removeAll { $0.id == id }
         if selection == id {
             selection = conversations.first?.id
@@ -83,6 +149,7 @@ import AppKit
     }
     func clear() {
         guard !busy, let i = conversations.firstIndex(where: { $0.id == selection }) else { return }
+        discardDrafts(for: conversations[i].messages)
         conversations[i].messages = []; conversations[i].title = "New conversation"; save()
     }
     func choosePreset(_ id: String) {
@@ -174,6 +241,7 @@ import AppKit
         } catch { failure = "Engine could not start: \(error.localizedDescription)" }
     }
     func stopService() {
+        for task in replyTasks.values { task.cancel() }
         if service?.isRunning == true { service?.terminate() }
         service = nil; try? serviceLog?.close(); serviceLog = nil
     }
@@ -218,6 +286,7 @@ import AppKit
             online = true; status = "MLX Metal · On device"
             checkpoint = object["model"] as? String ?? "—"
             if let value = object["active_memory_mb"] as? Double { memory = "\(Int(value)) MB" }
+            if let loaded = object["reply_model_loaded"] as? Bool { replyModelLoaded = loaded }
             if presets.isEmpty {
                 let (data, _) = try await URLSession.shared.data(from: endpoint.appending(path: "api/presets"))
                 let decoded = try JSONDecoder().decode([String: Preset].self, from: data)

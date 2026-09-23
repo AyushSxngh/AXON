@@ -230,6 +230,9 @@ struct ResultCard: View {
                     Text("\(result.usage["input_tokens"] ?? 0) tokens · MLX Metal").font(.caption).foregroundStyle(.tertiary)
                     Spacer()
                     if let store {
+                        Button("Draft Reply", systemImage: "text.bubble") { store.startDraftReply(for: message) }
+                            .disabled(!store.online || store.isDraftingReply.values.contains(true))
+                            .controlSize(.small)
                         Menu {
                             Button("Copy Markdown Summary", systemImage: "text.alignleft") { store.copyMarkdownSummary(for: message) }
                             Button("Copy JSON", systemImage: "curlybraces") { store.copyJSON(for: message) }
@@ -239,7 +242,64 @@ struct ResultCard: View {
                         .accessibilityLabel("Export result").help("Export this message’s result")
                     }
                 }
+                if let store { DraftReplyPanel(message: message, store: store) }
             }.padding(18).background(Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 18))
+        }
+    }
+}
+
+private struct DraftReplyPanel: View {
+    let message: Message
+    @Bindable var store: Store
+    @State private var expanded = true
+    @State private var confirmInsert = false
+    private var loading: Bool { store.isDraftingReply[message.id] == true }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("Reply tone", selection: $store.selectedTone) {
+                ForEach(ReplyTone.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+            }.pickerStyle(.segmented).disabled(loading)
+            if loading {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(store.draftReplyPhase[message.id] ?? "Drafting…").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Cancel") { store.cancelDraftReply(for: message.id) }.controlSize(.small)
+                }
+            }
+            if let error = store.draftReplyErrors[message.id] {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                }
+                .padding(8)
+                .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            }
+            if let text = store.draftReplyText[message.id] {
+                DisclosureGroup("Draft - review before sending", isExpanded: $expanded) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(text).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            Button("Copy", systemImage: "doc.on.doc") { store.copyDraftReply(for: message.id) }
+                            Button("Insert into Composer", systemImage: "square.and.pencil") {
+                                if store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { store.draft = text }
+                                else { confirmInsert = true }
+                            }
+                        }.controlSize(.small)
+                        Text("The composer analyzes text; it does not send replies to customers.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }.padding(.top, 8)
+                }.font(.caption.weight(.semibold))
+            }
+        }
+        .onChange(of: store.draftReplyText[message.id]) { _, _ in expanded = true }
+        .confirmationDialog("Replace the text in your composer?", isPresented: $confirmInsert) {
+            Button("Replace Composer Text") { store.draft = store.draftReplyText[message.id] ?? store.draft }
         }
     }
 }

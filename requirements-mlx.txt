@@ -1,0 +1,4 @@
+mlx>=0.32,<0.33
+numpy>=1.26
+tokenizers>=0.21
+huggingface-hub>=0.30

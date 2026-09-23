@@ -93,3 +93,19 @@ struct Conversation: Codable, Identifiable {
     // Optional so conversations saved by earlier builds still decode.
     var customQuestionsJSON: String?
 }
+
+
+enum ReplyTone: String, CaseIterable {
+    case professional, friendly, concise
+}
+struct ReplyRequest: Encodable {
+    let message: String
+    let answers: [String: Answer]
+    let tone: String
+}
+struct ReplyResponse: Decodable {
+    let status: String
+    let draft: String?
+    let error: String?
+    let latency_ms: Double?
+}

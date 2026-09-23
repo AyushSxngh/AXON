@@ -1,0 +1,42 @@
+{
+  "load_ms": 621.92,
+  "max_absolute_error": 0.006103515625,
+  "tolerance": 0.0001,
+  "raw_logit_rtol": 0.0001,
+  "raw_logit_atol": 0.0001,
+  "max_probability_error": 8.52346420288086e-06,
+  "passed": true,
+  "cases": [
+    {
+      "preset": "demo_triage",
+      "characters": 67,
+      "median_ms": 16.22,
+      "max_logit_error": 0.00048828125
+    },
+    {
+      "preset": "support_triage",
+      "characters": 68,
+      "median_ms": 58.21,
+      "max_logit_error": 0.0006103515625
+    },
+    {
+      "preset": "email_triage",
+      "characters": 68,
+      "median_ms": 39.33,
+      "max_logit_error": 0.0003662109375
+    },
+    {
+      "preset": "demo_triage",
+      "characters": 56,
+      "median_ms": 20.6,
+      "max_logit_error": 0.0006103515625
+    },
+    {
+      "preset": "guardrails",
+      "characters": 1728,
+      "median_ms": 281.82,
+      "max_logit_error": 0.006103515625
+    }
+  ],
+  "peak_mlx_memory_mb": 2764.7
+}

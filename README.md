@@ -1,3 +1,5 @@
+> **Native macOS + MLX:** See [NATIVE_MACOS.md](NATIVE_MACOS.md) for the SwiftUI application, local engine, build instructions, and measured validation results.
+
 ---
 license: apache-2.0
 library_name: transformers
