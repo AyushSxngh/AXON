@@ -80,8 +80,11 @@ curl -sS http://127.0.0.1:7861/api/reply/draft \
 
 Success: `{"status":"success","draft":"…","latency_ms":123.4}`.
 Errors: `{"status":"error","error":"…"}` with HTTP 400 (invalid input),
+401 (invalid/missing token when `LAYA_AUTH_TOKEN` is configured),
 429 (another draft), 503 (model not loaded), 504 (deadline), or 500 (generation failure).
 Unknown tones fall back to professional.
+
+When `LAYA_AUTH_TOKEN` is configured in the environment, include `-H "X-Laya-Token: $LAYA_AUTH_TOKEN"` in requests. When unset (default for manual CLI usage), requests without token succeed normally.
 
 ## Verification and manual checks
 

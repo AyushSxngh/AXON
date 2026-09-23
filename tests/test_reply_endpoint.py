@@ -40,3 +40,31 @@ class ReplyEndpointTests(unittest.TestCase):
         self.assertEqual(h.reply.call_args.args[0], 403); h.server.replies.draft.assert_not_called()
         h = self.handler({}); h.server.replies.draft.side_effect = DraftCancelled(); h.do_POST()
         h.reply.assert_not_called()
+
+    def test_host_and_auth_token_validation(self):
+        # 1. Invalid Host header
+        h = self.handler({})
+        h.headers['Host'] = 'evil.com'
+        h.do_POST()
+        self.assertEqual(h.reply.call_args.args[0], 400)
+        self.assertIn('Invalid Host header', h.reply.call_args.args[1]['error'])
+
+        # 2. Token required when server.auth_token is configured
+        h = self.handler({})
+        h.headers['Host'] = '127.0.0.1:7861'
+        h.server.auth_token = 'secret_abc_123'
+        
+        # Missing token -> 401
+        h.do_POST()
+        self.assertEqual(h.reply.call_args.args[0], 401)
+        self.assertIn('Unauthorized', h.reply.call_args.args[1]['error'])
+
+        # Wrong token -> 401
+        h.headers['X-Laya-Token'] = 'wrong_token'
+        h.do_POST()
+        self.assertEqual(h.reply.call_args.args[0], 401)
+
+        # Valid token -> succeeds (calls draft)
+        h.headers['X-Laya-Token'] = 'secret_abc_123'
+        h.do_POST()
+        self.assertEqual(h.reply.call_args.args[0], 200)

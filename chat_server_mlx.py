@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Loopback-only native app service. Priority-scheduled inference on resident MLX models."""
 import argparse
+import hmac
 import json
-import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
 import select
 import socket
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 PRESETS=json.loads((Path(__file__).parent/'presets.json').read_text())
@@ -59,6 +63,24 @@ class Handler(BaseHTTPRequestHandler):
             traceback.print_exc()
             self.reply(500, {'status': 'error', 'error': 'Draft generation failed. Please try again.'})
 
+    def validate_request(self):
+        host = self.headers.get('Host')
+        if host is not None:
+            host_name = host.split(':')[0].strip().lower()
+            if host_name not in ('127.0.0.1', 'localhost'):
+                self.reply(400, {'status': 'error', 'error': 'Invalid Host header: requests must target loopback'})
+                return False
+        if self.headers.get('Origin'):
+            self.reply(403, {'status': 'error', 'error': 'Browser origins are not accepted'})
+            return False
+        auth_token = getattr(self.server, 'auth_token', None) or os.environ.get('LAYA_AUTH_TOKEN')
+        if auth_token and self.path not in ('/health', '/api/status'):
+            client_token = self.headers.get('X-Laya-Token', '')
+            if not hmac.compare_digest(client_token, auth_token):
+                self.reply(401, {'status': 'error', 'error': 'Unauthorized: invalid or missing X-Laya-Token'})
+                return False
+        return True
+
     def reply(self,status,data):
         body=json.dumps(data,ensure_ascii=False).encode()
         self.send_response(status)
@@ -68,6 +90,7 @@ class Handler(BaseHTTPRequestHandler):
         try: self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError): pass
     def do_GET(self):
+        if not self.validate_request(): return
         if self.path in ('/api/status','/health'):
             import mlx.core as mx
             from mlx_engine.schema_generator import get_loaded_llm
@@ -77,8 +100,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path=='/api/presets': self.reply(200,PRESETS)
         else: self.reply(404,{'error':'Not found'})
     def do_POST(self):
-        # A native client has no browser Origin. Reject cross-site browser requests.
-        if self.headers.get('Origin'): return self.reply(403,{'status':'error','error':'Browser origins are not accepted'})
+        if not self.validate_request(): return
         if self.path == '/api/reply/draft': return self.draft_reply()
         if self.path in ('/api/schema/generate','/v1/schema/generate'):
             try:
@@ -131,14 +153,29 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(500,{'error':str(e)})
     def log_message(self,*args): pass
 
+def start_parent_watcher():
+    """Exit if parent process terminates (preventing orphan background processes)."""
+    initial_ppid = os.getppid()
+    if initial_ppid <= 1:
+        return
+    def watch():
+        while True:
+            time.sleep(0.5)
+            current_ppid = os.getppid()
+            if current_ppid != initial_ppid or current_ppid <= 1:
+                os._exit(0)
+    threading.Thread(target=watch, daemon=True).start()
+
+
 class LayaServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, checkpoint='multilingual', agent=None):
+    def __init__(self, address, checkpoint='multilingual', agent=None, auth_token=None):
         from mlx_engine import load
         from mlx_engine.gpu_worker import GPUWorker
         from mlx_engine.reply_generator import ReplyGenerator
         super().__init__(address, Handler)
+        self.auth_token = auth_token or os.environ.get('LAYA_AUTH_TOKEN')
         self.stopping = False
         self.checkpoint = checkpoint
         self.gpu = GPUWorker()
@@ -158,8 +195,20 @@ class LayaServer(ThreadingHTTPServer):
 
 
 def main():
-    p=argparse.ArgumentParser(); p.add_argument('--port',type=int,default=7861); p.add_argument('--checkpoint',default='multilingual'); args=p.parse_args()
-    server=LayaServer(('127.0.0.1',args.port), checkpoint=args.checkpoint)
+    p=argparse.ArgumentParser()
+    p.add_argument('--port',type=int,default=7861)
+    p.add_argument('--checkpoint',default='multilingual')
+    p.add_argument('--watch-parent',action='store_true',help='Exit when parent process dies')
+    args=p.parse_args()
+    if args.watch_parent or os.environ.get('LAYA_WATCH_PARENT') or os.environ.get('LAYA_AUTH_TOKEN'):
+        start_parent_watcher()
+    try:
+        server=LayaServer(('127.0.0.1',args.port), checkpoint=args.checkpoint)
+    except OSError as e:
+        if e.errno == 48:
+            sys.stderr.write(f"Error: Port {args.port} is already in use by another process.\n")
+            sys.exit(48)
+        raise
     print(f'Laya MLX ready at http://127.0.0.1:{args.port}',flush=True)
     try: server.serve_forever()
     except KeyboardInterrupt: pass

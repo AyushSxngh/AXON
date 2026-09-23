@@ -19,7 +19,37 @@ cp .build/release/Laya "$APP/Contents/MacOS/Laya"
 import plistlib,sys
 from pathlib import Path
 root,app=sys.argv[1:]
-info=dict(CFBundleName='Laya',CFBundleIconFile='Laya',CFBundleDisplayName='Laya',CFBundleIdentifier='com.laya.mac',CFBundleVersion='1',CFBundleShortVersionString='0.1.0',CFBundleExecutable='Laya',CFBundlePackageType='APPL',LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True,NSPrincipalClass='NSApplication',LayaProjectPath=root)
+info=dict(
+    CFBundleName='Laya',
+    CFBundleIconFile='Laya',
+    CFBundleDisplayName='Laya',
+    CFBundleIdentifier='com.laya.mac',
+    CFBundleVersion='1',
+    CFBundleShortVersionString='0.1.0',
+    CFBundleExecutable='Laya',
+    CFBundlePackageType='APPL',
+    LSMinimumSystemVersion='14.0',
+    NSHighResolutionCapable=True,
+    NSPrincipalClass='NSApplication',
+    LayaProjectPath=root,
+    CFBundleURLTypes=[
+        dict(
+            CFBundleURLName='com.laya.url',
+            CFBundleURLSchemes=['laya'],
+        ),
+    ],
+    NSServices=[
+        dict(
+            NSMenuItem=dict(
+                default='Triage with Laya',
+            ),
+            NSMessage='triageService',
+            NSPortName='Laya',
+            NSReturnTypes=[],
+            NSSendTypes=['NSPasteboardTypeString', 'NSStringPboardType'],
+        ),
+    ],
+)
 Path(app,'Contents','Info.plist').write_bytes(plistlib.dumps(info))
 PY
 codesign --force --deep --sign - "$APP"

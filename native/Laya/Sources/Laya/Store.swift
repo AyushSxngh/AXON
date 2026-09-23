@@ -32,16 +32,38 @@ import AppKit
     var service: Process?
     private var serviceLog: FileHandle?
     private var lastStartAttempt = Date.distantPast
-    private let endpoint = URL(string: "http://127.0.0.1:7861")!
+    var port = 7861
+    var endpoint: URL { URL(string: "http://127.0.0.1:\(port)")! }
+    private(set) var authToken: String?
+    var hudText = ""
+    var hudPreset = "demo_triage"
+    var hudMessage: Message?
+    var hudBusy = false
+    var hudError: String?
+    var onShowHud: (() -> Void)?
     private let storage = URL.applicationSupportDirectory.appending(path: "Laya/conversations.json")
     var current: Conversation? { conversations.first { $0.id == selection } }
     var selectedPreset: Preset? { presets.first { $0.id == current?.preset } }
     var latest: Message? { current?.messages.last }
     init() {
+        authToken = Self.generateAuthToken()
         if let data = try? Data(contentsOf: storage), let saved = try? JSONDecoder().decode([Conversation].self, from: data) { conversations = saved }
         selection = conversations.first?.id
         if conversations.isEmpty { newConversation() }
         else { syncSchema() }
+    }
+    nonisolated static func generateAuthToken() -> String {
+        var bytes = [UInt8](repeating: 0, count: 16)
+        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        if status == errSecSuccess {
+            return bytes.map { String(format: "%02x", $0) }.joined()
+        }
+        return UUID().uuidString.replacingOccurrences(of: "-", with: "")
+    }
+    func signRequest(_ request: inout URLRequest) {
+        if let token = authToken, !token.isEmpty {
+            request.setValue(token, forHTTPHeaderField: "X-Laya-Token")
+        }
     }
     func startDraftReply(for message: Message) {
         guard replyTasks[message.id] == nil else { return }
@@ -75,6 +97,7 @@ import AppKit
             request.httpMethod = "POST"
             request.timeoutInterval = 40
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            signRequest(&request)
             request.httpBody = try JSONEncoder().encode(ReplyRequest(message: message.text, answers: prediction.answers, tone: selectedTone.rawValue))
             let (data, response) = try await URLSession.shared.data(for: request)
             try Task.checkCancellation()
@@ -196,6 +219,7 @@ import AppKit
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.timeoutInterval = 60
+            signRequest(&request)
             request.httpBody = try JSONSerialization.data(withJSONObject: ["prompt": prompt])
             let (data, response) = try await URLSession.shared.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200,
@@ -226,9 +250,17 @@ import AppKit
             status = "Choose the Laya project folder"; return
         }
         needsProjectFolder = false
+        let targetPort = findAvailablePort(startingAt: 7861)
+        self.port = targetPort
         let process = Process(); process.executableURL = python
-        process.arguments = ["-u", folder.appending(path: "chat_server_mlx.py").path]
+        process.arguments = ["-u", folder.appending(path: "chat_server_mlx.py").path, "--port", "\(targetPort)"]
         process.currentDirectoryURL = folder
+        var env = ProcessInfo.processInfo.environment
+        if let token = authToken {
+            env["LAYA_AUTH_TOKEN"] = token
+        }
+        env["LAYA_WATCH_PARENT"] = "1"
+        process.environment = env
         do {
             let logs = URL.applicationSupportDirectory.appending(path: "Laya")
             try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
@@ -236,9 +268,45 @@ import AppKit
             if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil) }
             let handle = try FileHandle(forWritingTo: log); try handle.seekToEnd()
             process.standardOutput = handle; process.standardError = handle
+            process.terminationHandler = { [weak self] proc in
+                DispatchQueue.main.async {
+                    if proc.terminationStatus == 48 {
+                        self?.failure = "Port \(targetPort) is already in use by another process."
+                    }
+                }
+            }
             try process.run(); service = process; serviceLog = handle
             status = "Loading MLX checkpoint…"
         } catch { failure = "Engine could not start: \(error.localizedDescription)" }
+    }
+    private func isPortAvailable(_ port: Int) -> Bool {
+        let sock = socket(AF_INET, SOCK_STREAM, 0)
+        guard sock >= 0 else { return false }
+        defer { close(sock) }
+        var opt: Int32 = 1
+        setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &opt, socklen_t(MemoryLayout<Int32>.size))
+        var addr = sockaddr_in()
+        addr.sin_len = __uint8_t(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = in_port_t(UInt16(port).bigEndian)
+        inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr)
+        let bindResult = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(sock, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        return bindResult == 0
+    }
+    private func findAvailablePort(startingAt initialPort: Int) -> Int {
+        if isPortAvailable(initialPort) {
+            return initialPort
+        }
+        for p in (initialPort + 1)...(initialPort + 5) {
+            if isPortAvailable(p) {
+                return p
+            }
+        }
+        return initialPort
     }
     func stopService() {
         for task in replyTasks.values { task.cancel() }
@@ -279,6 +347,7 @@ import AppKit
         guard !busy else { return }
         do {
             var request = URLRequest(url: endpoint.appending(path: "api/status")); request.timeoutInterval = 2
+            signRequest(&request)
             let (data, response) = try await URLSession.shared.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200,
                   let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -288,7 +357,10 @@ import AppKit
             if let value = object["active_memory_mb"] as? Double { memory = "\(Int(value)) MB" }
             if let loaded = object["reply_model_loaded"] as? Bool { replyModelLoaded = loaded }
             if presets.isEmpty {
-                let (data, _) = try await URLSession.shared.data(from: endpoint.appending(path: "api/presets"))
+                var presetReq = URLRequest(url: endpoint.appending(path: "api/presets"))
+                presetReq.timeoutInterval = 5
+                signRequest(&presetReq)
+                let (data, _) = try await URLSession.shared.data(for: presetReq)
                 let decoded = try JSONDecoder().decode([String: Preset].self, from: data)
                 let order = ["demo_triage", "support_triage", "guardrails", "email_triage"]
                 presets = order.compactMap { id in guard var p = decoded[id] else { return nil }; p.id = id; return p }
@@ -318,6 +390,7 @@ import AppKit
         do {
             var request = URLRequest(url: endpoint.appending(path: "api/predict")); request.httpMethod = "POST"; request.timeoutInterval = 120
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            signRequest(&request)
             request.httpBody = try JSONSerialization.data(withJSONObject: payload)
             let (data, response) = try await URLSession.shared.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else {
@@ -334,6 +407,74 @@ import AppKit
             }
         } catch {
             if let i = conversations.firstIndex(where: { $0.id == cid }), let j = conversations[i].messages.firstIndex(where: { $0.id == message.id }) { conversations[i].messages[j].error = error.localizedDescription }
+        }
+    }
+    func runHudTriage(text: String) async {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, online else {
+            if !online { hudError = "Local engine is offline." }
+            return
+        }
+        hudBusy = true
+        hudError = nil
+        defer { hudBusy = false }
+        do {
+            var request = URLRequest(url: endpoint.appending(path: "api/predict"))
+            request.httpMethod = "POST"
+            request.timeoutInterval = 30
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            signRequest(&request)
+            let payload: [String: Any] = ["message": clean, "preset": hudPreset]
+            request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+                let errObj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+                throw NSError(domain: "Laya", code: 1, userInfo: [NSLocalizedDescriptionKey: errObj?["error"] as? String ?? "Triage request failed"])
+            }
+            let result = try JSONDecoder().decode(Prediction.self, from: data)
+            var msg = Message(text: clean)
+            msg.prediction = result
+            hudMessage = msg
+        } catch {
+            hudError = error.localizedDescription
+        }
+    }
+    func openInMainConversation(text: String, prediction: Prediction) {
+        var msg = Message(text: text)
+        msg.prediction = prediction
+        var conv = Conversation()
+        conv.title = String(text.prefix(44))
+        conv.preset = hudPreset
+        conv.messages.append(msg)
+        conversations.insert(conv, at: 0)
+        selection = conv.id
+        syncSchema()
+        save()
+    }
+    nonisolated static func parseTriageURL(_ url: URL) -> String? {
+        guard url.scheme?.lowercased() == "laya" else { return nil }
+        guard let host = url.host?.lowercased(), host == "triage" else { return nil }
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        guard let text = components.queryItems?.first(where: { $0.name == "text" })?.value, !text.isEmpty else { return nil }
+        let capped = String(text.prefix(2000))
+        return capped.isEmpty ? nil : capped
+    }
+    func handleOpenURL(_ url: URL) {
+        guard let text = Self.parseTriageURL(url) else { return }
+        hudText = text
+        onShowHud?()
+        Task {
+            await runHudTriage(text: text)
+        }
+    }
+    func handleServiceTriage(_ text: String) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        let capped = String(clean.prefix(2000))
+        hudText = capped
+        onShowHud?()
+        Task {
+            await runHudTriage(text: capped)
         }
     }
 }

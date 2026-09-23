@@ -21,6 +21,18 @@ You do not need to start the server manually for normal use. The sidebar shows e
 
 This is a locally signed development application. It currently needs the repository, Python environment and model cache; it is not a self-contained, notarized distribution. No paid signing credentials are needed for this local build.
 
+## System Integration & Security (Stage 4)
+
+Laya integrates directly into macOS workflows through native system hooks:
+
+- **Menu Bar HUD**: A waveform icon in the system status bar provides instant access to a compact Quick Triage HUD (`NSPopover` owned by `AppDelegate`). The popover shares the exact same interface across the menu bar icon, global hotkey, deep links, and Services menu.
+- **Global Hotkey (`Control + Option + L`)**: Toggle the Quick Triage HUD from any application using Carbon's `RegisterEventHotKey` API. Works with ad-hoc code signing without requiring Accessibility permissions (`AXIsProcessTrusted`). Configurable presets (`⌃⌥L`, `⌃⌘L`, `⌥⇧L`, `⌃⌥T`, `Disabled`) in **Laya → Settings**, displaying an inline error if conflict occurs.
+- **URL Scheme (`laya://triage?text=...`)**: Launch quick triage via deep links (e.g. `open "laya://triage?text=Need%20help%20with%20billing"`). Queries are percent-decoded, capped at 2,000 characters, unknown hosts/parameters are ignored, and links never trigger auto-drafting or exports.
+- **macOS Services ("Triage with Laya")**: Highlight text in any application (Safari, Mail, Notes, Slack), right-click, and select **Services → Triage with Laya** to open the HUD with the selection triaged.
+- **Per-Session Auth Token (`LAYA_AUTH_TOKEN`)**: When launched by Laya, the app generates a cryptographically secure 16-byte random token (`SecRandomCopyBytes`) passed via the `LAYA_AUTH_TOKEN` environment variable (never on the CLI, preventing leaks in `ps`). The client transmits this in `X-Laya-Token` for all inference requests. The server keeps this token optional so manual CLI runs, curl scripts, and tests continue to work without a token.
+- **Host Header & CORS Isolation**: The HTTP server enforces that `Host` headers match `127.0.0.1` or `localhost`, strictly binds to loopback, sends no permissive CORS headers, and rejects browser `Origin` headers to protect against DNS rebinding and cross-site scripting.
+- **Process Lifecycle & Port Conflict**: A background parent watcher thread in Python monitors `os.getppid()`. If Laya quits normally or is force-killed (`kill -9`), the engine terminates immediately. If port 7861 is occupied, Laya detects whether an existing engine is ours, selects an alternative port (e.g. 7862), or reports a clear error.
+
 ## Model weights
 
 The repository's 134-byte `model.safetensors` files are Git LFS pointers. The loader uses real local weights when available, otherwise the existing Hugging Face cache. It does not download at inference time.
