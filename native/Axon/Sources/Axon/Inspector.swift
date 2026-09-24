@@ -25,7 +25,7 @@ struct Inspector: View {
                 .accessibilityLabel("Inspector tabs")
 
                 if store.inspectorTab == "Schema" {
-                    schemaPane(editorHeight: max(220, geometry.size.height - 290))
+                    schemaPane
                 } else if store.inspectorTab == "JSON" {
                     jsonPane
                 } else {
@@ -41,28 +41,36 @@ struct Inspector: View {
         }
     }
 
-    private func schemaPane(editorHeight: CGFloat) -> some View {
+    private var schemaPane: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AXSpacing.regular) {
+                // AI Schema Generator
                 AXCard {
                     Label("AI Schema Generator", systemImage: "wand.and.stars")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.tint)
 
-                    HStack(spacing: AXSpacing.small) {
-                        TextField("e.g. Check refund, urgency 1-3, route team…", text: $store.schemaPrompt)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.caption)
-                            .onSubmit {
+                    TextField("e.g. Check refund, urgency 1-3, route team…", text: $store.schemaPrompt, axis: .vertical)
+                        .textFieldStyle(.roundedBorder)
+                        .lineLimit(2...3)
+                        .font(.caption)
+                        .onSubmit {
+                            if !store.schemaPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !store.isGeneratingSchema && store.online {
                                 Task { await store.generateSchema() }
                             }
-                            .accessibilityLabel("AI schema prompt")
+                        }
+                        .accessibilityLabel("AI schema prompt")
 
+                    HStack {
+                        Spacer()
                         Button {
                             Task { await store.generateSchema() }
                         } label: {
                             if store.isGeneratingSchema {
-                                ProgressView().controlSize(.small)
+                                HStack(spacing: AXSpacing.xxSmall) {
+                                    ProgressView().controlSize(.small)
+                                    Text("Generating…")
+                                }
                             } else {
                                 Label("Generate", systemImage: "arrow.up.circle.fill")
                                     .labelStyle(.titleAndIcon)
@@ -80,29 +88,43 @@ struct Inspector: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: AXSpacing.small) {
-                    Text("Tell AXON what to decide")
-                        .font(.callout.weight(.semibold))
-                    Text("Pick a workflow, or add questions. Paste a message and press Analyze.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                // Questions Workflow & Custom Questions Toggle
+                AXCard {
+                    VStack(alignment: .leading, spacing: AXSpacing.small) {
+                        Text("Tell AXON what to decide")
+                            .font(.callout.weight(.semibold))
+                        Text("Pick a workflow or add custom questions to analyze.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                    Button {
-                        showQuestionBuilder = true
-                    } label: {
-                        Label("Add Question…", systemImage: "plus")
+                        Button {
+                            showQuestionBuilder = true
+                        } label: {
+                            Label("Add Question…", systemImage: "plus")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+
+                    Divider()
+
+                    Toggle(isOn: Binding(
+                        get: { store.customSchema },
+                        set: { store.setCustomSchemaEnabled($0) }
+                    )) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Use custom questions")
+                                .font(.callout.weight(.medium))
+                            Text("Edit or write your question schema in JSON")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .toggleStyle(.switch)
                 }
 
-                Toggle("Use custom questions", isOn: Binding(
-                    get: { store.customSchema },
-                    set: { store.setCustomSchemaEnabled($0) }
-                ))
-                .font(.callout)
-
+                // Schema JSON Card
                 AXCard(padding: AXSpacing.compact) {
                     HStack {
                         Text("SCHEMA JSON")
@@ -126,7 +148,7 @@ struct Inspector: View {
                             .font(.system(size: 11, design: .monospaced))
                             .scrollContentBackground(.hidden)
                             .onChange(of: store.schema) { _, _ in store.saveCustomSchema() }
-                            .frame(height: editorHeight)
+                            .frame(minHeight: 120, maxHeight: 280)
                             .accessibilityLabel("Editable question schema")
                     } else {
                         ScrollView([.horizontal, .vertical]) {
@@ -134,9 +156,11 @@ struct Inspector: View {
                                 .font(.system(size: 11, design: .monospaced))
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: true, vertical: false)
+                                .padding(.trailing, AXSpacing.small)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(height: editorHeight)
+                        .scrollIndicators(.visible)
+                        .frame(maxHeight: 280)
                         .accessibilityLabel("Preset question schema")
                     }
                 }
@@ -180,17 +204,20 @@ struct Inspector: View {
                     .buttonStyle(.borderless)
                     .controlSize(.small)
                     .disabled(store.latest?.raw == nil)
-                    .help("Copy JSON response to clipboard")
+                    .help("Copy original JSON response to clipboard")
                     .accessibilityLabel("Copy JSON response")
                 }
 
                 ScrollView([.horizontal, .vertical]) {
-                    Text(store.latest?.raw ?? "Run a decision to inspect the response.")
+                    Text(VerdictExport.formatJSONForDisplay(store.latest?.raw ?? "Run a decision to inspect the response."))
                         .font(.system(size: 11, design: .monospaced))
                         .textSelection(.enabled)
                         .fixedSize(horizontal: true, vertical: false)
+                        .padding(.trailing, AXSpacing.small)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .scrollIndicators(.visible)
+                .frame(maxHeight: 380)
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
@@ -231,7 +258,7 @@ struct Inspector: View {
                                 .monospacedDigit()
                             Text("ms").font(.callout).foregroundStyle(.secondary)
                             Spacer()
-                            Text("\(result.answers.count) decisions")
+                            Text(pluralized(result.answers.count, "decision"))
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -260,7 +287,7 @@ struct Inspector: View {
                         .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: 44)
                         .accessibilityLabel("Recent prediction latency in milliseconds, oldest to newest")
 
-                        Text("Last \(store.latencyHistory.count) predictions")
+                        Text("Last \(pluralized(store.latencyHistory.count, "prediction"))")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     } else if store.latest?.prediction == nil {

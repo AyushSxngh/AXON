@@ -115,6 +115,14 @@ struct MetricRow: View {
     }
 }
 
+// MARK: - String Formatting Helpers
+func pluralized(_ count: Int, _ singular: String, _ plural: String? = nil) -> String {
+    if count == 1 {
+        return "\(count) \(singular)"
+    }
+    return "\(count) \(plural ?? (singular + "s"))"
+}
+
 // MARK: - ConfidenceBar (Slim Capsule)
 struct ConfidenceBar: View {
     let value: Double
@@ -124,10 +132,10 @@ struct ConfidenceBar: View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.primary.opacity(0.08))
+                    .fill(Color(nsColor: .quaternaryLabelColor))
                     .frame(height: 4)
                 Capsule()
-                    .fill(Color.primary.opacity(0.55))
+                    .fill(Color.accentColor.opacity(0.72))
                     .frame(width: max(0, min(geo.size.width, geo.size.width * CGFloat(max(0, min(1, value))))), height: 4)
             }
         }

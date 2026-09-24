@@ -36,6 +36,39 @@ enum VerdictExport {
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ExportError.invalidJSON }
         return String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
     }
+    static func formatJSONForDisplay(_ raw: String) -> String {
+        guard let data = raw.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) else {
+            return raw
+        }
+        let formatted = roundFloatsForDisplay(json)
+        if let prettyData = try? JSONSerialization.data(withJSONObject: formatted, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),
+           let prettyString = String(data: prettyData, encoding: .utf8) {
+            return prettyString
+        }
+        return raw
+    }
+    private static func roundFloatsForDisplay(_ value: Any) -> Any {
+        if let dict = value as? [String: Any] {
+            var newDict: [String: Any] = [:]
+            for (k, v) in dict {
+                newDict[k] = roundFloatsForDisplay(v)
+            }
+            return newDict
+        } else if let array = value as? [Any] {
+            return array.map { roundFloatsForDisplay($0) }
+        } else if let num = value as? NSNumber {
+            if CFGetTypeID(num) == CFBooleanGetTypeID() {
+                return num
+            }
+            let d = num.doubleValue
+            if d != d.rounded() || CFNumberIsFloatType(num) {
+                return (d * 10000.0).rounded() / 10000.0
+            }
+            return num
+        }
+        return value
+    }
     private static func percent(_ value: Double?) -> String {
         guard let value, value.isFinite else { return "—" }
         return String(format: "%.1f%%", locale: Locale(identifier: "en_US_POSIX"), value * 100)

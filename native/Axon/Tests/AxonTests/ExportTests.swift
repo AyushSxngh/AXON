@@ -99,4 +99,45 @@ final class ExportTests: XCTestCase {
         XCTAssertEqual(s20.maximum, 20)
         XCTAssertEqual(s20.average, 10.5)
     }
+
+    func testFormatJSONForDisplayFloatsClampedToFourDecimals() throws {
+        let rawJSON = #"""
+        {
+            "latency_ms": 18.423984729384,
+            "status": "success",
+            "active": true,
+            "tokens": 42,
+            "answers": {
+                "confidence": 0.85239102938472,
+                "score": 2.0,
+                "very_small": 0.000049
+            }
+        }
+        """#
+
+        let formatted = VerdictExport.formatJSONForDisplay(rawJSON)
+        // Verify formatted is valid JSON
+        let data = try XCTUnwrap(formatted.data(using: .utf8))
+        let dict = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+
+        // Verify float formatting: at most 4 decimals
+        XCTAssertEqual(dict["latency_ms"] as? Double, 18.424)
+        XCTAssertEqual(dict["status"] as? String, "success")
+        XCTAssertEqual(dict["active"] as? Bool, true)
+        XCTAssertEqual(dict["tokens"] as? Int, 42)
+
+        let answers = try XCTUnwrap(dict["answers"] as? [String: Any])
+        XCTAssertEqual(answers["confidence"] as? Double, 0.8524)
+        XCTAssertEqual(answers["score"] as? Double, 2.0)
+        XCTAssertEqual(answers["very_small"] as? Double, 0.0)
+
+        // Raw string should remain unmodified
+        XCTAssertTrue(rawJSON.contains("18.423984729384"))
+        XCTAssertTrue(rawJSON.contains("0.85239102938472"))
+    }
+
+    func testInvalidJSONReturnsRawUnmodified() {
+        let invalid = "not a valid json string"
+        XCTAssertEqual(VerdictExport.formatJSONForDisplay(invalid), invalid)
+    }
 }

@@ -26,6 +26,7 @@ struct Workspace: View {
                         Image(systemName: "trash")
                     }
                     .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
                     .disabled(store.selection == nil || store.busy)
                     .help("Delete selected conversation")
                     .accessibilityLabel("Delete selected conversation")
@@ -36,6 +37,7 @@ struct Workspace: View {
                         Image(systemName: "square.and.pencil")
                     }
                     .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
                     .help("New conversation (⌘N)")
                     .accessibilityLabel("New conversation")
                 }
@@ -95,15 +97,19 @@ struct Workspace: View {
             }
             .navigationSplitViewColumnWidth(min: AXLayout.sidebarMinWidth, ideal: AXLayout.sidebarIdealWidth, max: AXLayout.sidebarMaxWidth)
         } detail: {
-            VStack(spacing: 0) {
+            ZStack {
                 if store.current?.messages.isEmpty != false {
                     welcome
                 } else {
                     messageStream
                 }
-                composer
             }
-            .background(Color(nsColor: .textBackgroundColor))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                composer
+                    .background(Color(nsColor: .windowBackgroundColor).opacity(0.96))
+            }
             .navigationTitle(store.selectedPreset != nil ? "AXON — \(store.selectedPreset!.title)" : "AXON")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -241,8 +247,10 @@ struct Workspace: View {
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }
-                .padding(AXSpacing.large)
                 .frame(maxWidth: AXLayout.contentMaxReadingWidth)
+                .padding(.horizontal, AXSpacing.large)
+                .padding(.top, AXSpacing.large)
+                .padding(.bottom, AXSpacing.regular)
                 .frame(maxWidth: .infinity)
             }
             .onChange(of: store.current?.messages.count) { _, _ in
@@ -302,10 +310,13 @@ struct Workspace: View {
                 }
             }
             .padding(AXSpacing.regular)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: AXRadius.regular, style: .continuous))
+            .background(AXColor.cardBackground, in: RoundedRectangle(cornerRadius: AXRadius.medium, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: AXRadius.regular, style: .continuous)
-                    .strokeBorder(composerFocused ? Color.accentColor : AXColor.border, lineWidth: composerFocused ? 1.5 : AXSpacing.hairline)
+                RoundedRectangle(cornerRadius: AXRadius.medium, style: .continuous)
+                    .strokeBorder(
+                        composerFocused ? Color.accentColor.opacity(0.40) : AXColor.border,
+                        lineWidth: AXSpacing.hairline
+                    )
             )
 
             Text(store.online ? "Your message stays on this Mac." : store.status)
@@ -314,8 +325,9 @@ struct Workspace: View {
         }
         .frame(maxWidth: AXLayout.contentMaxReadingWidth)
         .padding(.horizontal, AXSpacing.large)
+        .padding(.top, AXSpacing.small)
         .padding(.bottom, AXSpacing.regular)
-        .padding(.top, AXSpacing.compact)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -480,7 +492,6 @@ struct ResultCard: View {
 private struct DraftReplyPanel: View {
     let message: Message
     @Bindable var store: Store
-    @State private var expanded = true
     @State private var confirmInsert = false
 
     private var loading: Bool { store.isDraftingReply[message.id] == true }
@@ -493,20 +504,36 @@ private struct DraftReplyPanel: View {
             VStack(alignment: .leading, spacing: AXSpacing.compact) {
                 Divider()
 
-                HStack {
-                    Text("Draft Reply")
+                // Header row: "Draft" leading, tone picker trailing
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Draft")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Picker("Reply tone", selection: $store.selectedTone) {
-                        ForEach(ReplyTone.allCases, id: \.self) {
-                            Text($0.rawValue.capitalized).tag($0)
+                    ViewThatFits(in: .horizontal) {
+                        Picker("Reply tone", selection: $store.selectedTone) {
+                            ForEach(ReplyTone.allCases, id: \.self) {
+                                Text($0.rawValue.capitalized).tag($0)
+                            }
                         }
+                        .pickerStyle(.segmented)
+                        .controlSize(.small)
+                        .labelsHidden()
+                        .accessibilityLabel("Reply tone")
+                        .frame(width: 210)
+                        .disabled(loading)
+
+                        Picker("Reply tone", selection: $store.selectedTone) {
+                            ForEach(ReplyTone.allCases, id: \.self) {
+                                Text($0.rawValue.capitalized).tag($0)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .controlSize(.small)
+                        .labelsHidden()
+                        .accessibilityLabel("Reply tone")
+                        .disabled(loading)
                     }
-                    .pickerStyle(.segmented)
-                    .controlSize(.mini)
-                    .frame(maxWidth: 220)
-                    .disabled(loading)
                 }
 
                 if loading {
@@ -538,32 +565,44 @@ private struct DraftReplyPanel: View {
                 }
 
                 if let text = store.draftReplyText[message.id] {
-                    DisclosureGroup("Review before sending", isExpanded: $expanded) {
-                        VStack(alignment: .leading, spacing: AXSpacing.medium) {
-                            Text(text)
-                                .font(.callout)
-                                .textSelection(.enabled)
-                                .fixedSize(horizontal: false, vertical: true)
-                            HStack(spacing: AXSpacing.small) {
-                                Button("Copy", systemImage: "doc.on.doc") {
-                                    store.copyDraftReply(for: message.id)
-                                }
-                                Button("Insert into Composer", systemImage: "square.and.pencil") {
-                                    if store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                                        store.draft = text
-                                    } else {
-                                        confirmInsert = true
-                                    }
-                                }
+                    VStack(alignment: .leading, spacing: AXSpacing.small) {
+                        Text("Review before sending")
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+
+                        Text(text)
+                            .font(.callout)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        HStack(spacing: AXSpacing.small) {
+                            Button {
+                                store.copyDraftReply(for: message.id)
+                            } label: {
+                                Label("Copy", systemImage: "doc.on.doc")
                             }
+                            .buttonStyle(.bordered)
                             .controlSize(.small)
+                            .accessibilityLabel("Copy draft reply")
+
+                            Button {
+                                if store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                    store.draft = text
+                                } else {
+                                    confirmInsert = true
+                                }
+                            } label: {
+                                Label("Insert into Composer", systemImage: "square.and.pencil")
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .accessibilityLabel("Insert draft into composer")
                         }
-                        .padding(.top, AXSpacing.small)
+                        .padding(.top, AXSpacing.xxSmall)
                     }
-                    .font(.caption.weight(.semibold))
+                    .padding(.top, AXSpacing.xxSmall)
                 }
             }
-            .onChange(of: store.draftReplyText[message.id]) { _, _ in expanded = true }
             .confirmationDialog("Replace the text in your composer?", isPresented: $confirmInsert) {
                 Button("Replace Composer Text") {
                     store.draft = store.draftReplyText[message.id] ?? store.draft

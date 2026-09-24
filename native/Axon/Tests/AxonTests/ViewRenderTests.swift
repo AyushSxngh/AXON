@@ -141,4 +141,14 @@ final class ViewRenderTests: XCTestCase {
         XCTAssertNil(axonAccentColor("system"))
         XCTAssertNil(axonAccentColor("unknown"))
     }
+
+    func testPluralizationHelper() {
+        XCTAssertEqual(pluralized(1, "decision"), "1 decision")
+        XCTAssertEqual(pluralized(0, "decision"), "0 decisions")
+        XCTAssertEqual(pluralized(3, "decision"), "3 decisions")
+        XCTAssertEqual(pluralized(1, "prediction"), "1 prediction")
+        XCTAssertEqual(pluralized(8, "prediction"), "8 predictions")
+        XCTAssertEqual(pluralized(1, "query", "queries"), "1 query")
+        XCTAssertEqual(pluralized(2, "query", "queries"), "2 queries")
+    }
 }
