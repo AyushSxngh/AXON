@@ -53,11 +53,20 @@ struct Answer: Codable {
         if let noul { return max(noul, 1 - noul) }
         return confidence
     }
+    var displayedOutcomeProbability: Double? {
+        guard let noul else { return nil }
+        return max(noul, 1 - noul)
+    }
+    var displayedOutcomeLabel: String? {
+        guard let noul else { return nil }
+        if noul == 0.5 { return "Probability of either outcome" }
+        return noul > 0.5 ? "Probability of Yes" : "Probability of No"
+    }
     var confidenceLabel: String { noul == nil ? "Distribution certainty" : "Outcome confidence" }
     var confidenceExplanation: String {
         noul == nil
             ? "One minus normalized entropy. This measures how concentrated the distribution is, not the probability that the result is correct."
-            : "Probability of the more likely outcome, Yes or No. The probability of Yes is shown separately."
+            : "Probability of the displayed outcome (\(value))."
     }
     var displayedProbabilities: [String: Double] {
         if let noul { return ["No": 1 - noul, "Yes": noul] }

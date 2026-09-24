@@ -11,6 +11,7 @@ final class ExportTests: XCTestCase {
     }
     func testMarkdownIncludesEveryDecisionAndMultilineQuote() throws {
         let text = try VerdictExport.markdown(for: fixture())
+        XCTAssertTrue(text.hasPrefix("AXON decision summary"))
         XCTAssertTrue(text.contains("| Department | Billing | — | Distribution certainty | 90.0% |"))
         XCTAssertTrue(text.contains("| Refund Requested | No | 3.0% | Outcome confidence | 97.0% |"))
         XCTAssertTrue(text.contains("| Urgency |"))
@@ -64,5 +65,38 @@ final class ExportTests: XCTestCase {
         XCTAssertEqual(summary.average, 15.5)
         XCTAssertEqual(summary.maximum, 25)
         XCTAssertNil(LatencySummary([]))
+    }
+    func testLatencySummarySampleCounts() throws {
+        // Sample count 0: returns nil
+        XCTAssertNil(LatencySummary([]))
+
+        // Sample count 1: valid summary, but insufficient (< 8)
+        let s1 = try XCTUnwrap(LatencySummary([12.5]))
+        XCTAssertEqual(s1.count, 1)
+        XCTAssertFalse(s1.hasSufficientSamples)
+        XCTAssertEqual(s1.minimum, 12.5)
+        XCTAssertEqual(s1.average, 12.5)
+        XCTAssertEqual(s1.maximum, 12.5)
+
+        // Sample count 7: valid summary, but insufficient (< 8)
+        let s7 = try XCTUnwrap(LatencySummary([10, 12, 14, 16, 18, 20, 22]))
+        XCTAssertEqual(s7.count, 7)
+        XCTAssertFalse(s7.hasSufficientSamples)
+
+        // Sample count 8: threshold reached (>= 8)
+        let s8 = try XCTUnwrap(LatencySummary([10, 12, 14, 16, 18, 20, 22, 24]))
+        XCTAssertEqual(s8.count, 8)
+        XCTAssertTrue(s8.hasSufficientSamples)
+        XCTAssertEqual(s8.minimum, 10)
+        XCTAssertEqual(s8.maximum, 24)
+
+        // Sample count 20: capped capacity, sufficient (>= 8)
+        let samples20 = (1...20).map(Double.init)
+        let s20 = try XCTUnwrap(LatencySummary(samples20))
+        XCTAssertEqual(s20.count, 20)
+        XCTAssertTrue(s20.hasSufficientSamples)
+        XCTAssertEqual(s20.minimum, 1)
+        XCTAssertEqual(s20.maximum, 20)
+        XCTAssertEqual(s20.average, 10.5)
     }
 }

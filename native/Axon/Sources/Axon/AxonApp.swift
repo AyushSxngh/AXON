@@ -12,7 +12,8 @@ import AppKit
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: "waveform.path", accessibilityDescription: "Axon Quick Triage")
+            button.image = NSImage(systemSymbolName: "waveform.path", accessibilityDescription: "AXON Quick Triage")
+            button.toolTip = "AXON Quick Triage"
             button.target = self
             button.action = #selector(togglePopover(_:))
         }
@@ -163,7 +164,7 @@ struct SettingsView: View {
                 }
             }
             Section("Local engine") {
-                TextField("Project folder", text: $projectPath, prompt: Text("Select your Axon repository"))
+                TextField("Project folder", text: $projectPath, prompt: Text("Select your AXON repository"))
                 HStack {
                     Button("Choose Folder…") {
                         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false

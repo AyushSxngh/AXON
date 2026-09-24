@@ -10,7 +10,7 @@ struct Workspace: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Image(systemName: "waveform.path").font(.system(size: 24, weight: .medium)).foregroundStyle(.tint)
-                    VStack(alignment: .leading, spacing: 2) { Text("Axon").font(.title2.weight(.semibold)); Text("LOCAL INTELLIGENCE").font(.system(size: 9, weight: .semibold)).tracking(1.8).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading, spacing: 2) { Text("AXON").font(.title2.weight(.semibold)); Text("LOCAL INTELLIGENCE").font(.system(size: 9, weight: .semibold)).tracking(1.8).foregroundStyle(.secondary) }
                     Spacer()
                     Button {
                         conversationToDelete = store.selection
@@ -49,8 +49,7 @@ struct Workspace: View {
                 composer
             }
             .background(Color(nsColor: .textBackgroundColor))
-            .navigationTitle(store.selectedPreset?.title ?? "Axon")
-            .navigationSubtitle("Private. Local. Decisive.")
+            .navigationTitle(store.selectedPreset != nil ? "AXON — \(store.selectedPreset!.title)" : "AXON")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button { withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { store.showInspector.toggle() } } label: { Image(systemName: "sidebar.right") }.help("Toggle inspector")
@@ -66,7 +65,7 @@ struct Workspace: View {
         } message: { _ in
             Text("This removes the conversation and its local messages. This cannot be undone.")
         }
-        .alert("Axon", isPresented: Binding(get: { store.failure != nil }, set: { if !$0 { store.failure = nil } })) { Button("OK") { store.failure = nil } } message: { Text(store.failure ?? "") }
+        .alert("AXON", isPresented: Binding(get: { store.failure != nil }, set: { if !$0 { store.failure = nil } })) { Button("OK") { store.failure = nil } } message: { Text(store.failure ?? "") }
     }
     private var welcome: some View {
         VStack(spacing: 24) {
@@ -74,7 +73,7 @@ struct Workspace: View {
             Image(systemName: "waveform.path").font(.system(size: 44, weight: .light)).foregroundStyle(.tint).frame(width: 88, height: 88).axonGlass()
             VStack(spacing: 10) {
                 Text("A little clarity.\nAt the speed of thought.").font(.system(size: 32, weight: .semibold, design: .default)).tracking(-0.8).multilineTextAlignment(.center)
-                Text("Choose questions, then give Axon a message to analyze.\nYour decisions stay entirely on this Mac.").font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).lineSpacing(4)
+                Text("Choose questions, then give AXON a message to analyze.\nYour decisions stay entirely on this Mac.").font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).lineSpacing(4)
             }
             VStack(spacing: 8) {
                 example("Route a customer request", "We were billed twice for March. Please refund the duplicate charge.", "arrow.triangle.branch", "demo_triage")
@@ -124,7 +123,7 @@ struct Workspace: View {
                         store.inspectorTab = "Schema"
                     } label: {
                         Label(store.customSchema ? "Custom questions" : store.selectedPreset?.title ?? "Choose questions", systemImage: store.customSchema ? "curlybraces" : store.selectedPreset?.symbol ?? "list.bullet.clipboard")
-                    }.buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).help("View or edit the questions Axon answers")
+                    }.buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).help("View or edit the questions AXON answers")
                     Spacer()
                     Text("⌘ ↵").font(.caption).foregroundStyle(.tertiary)
                     Button { Task { await store.send() } } label: { Image(systemName: "arrow.up").font(.body.weight(.semibold)).frame(width: 24, height: 26) }.buttonStyle(.borderedProminent).clipShape(Circle()).disabled(store.busy || !store.online || store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityLabel("Analyze message")
@@ -138,31 +137,63 @@ private struct EngineControl: View {
     let store: Store
     private var starting: Bool { !store.online && store.service?.isRunning == true }
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Circle().fill(store.online ? Color.green : starting ? Color.orange : Color.secondary).frame(width: 7, height: 7)
-                Text(store.online ? "Engine ready" : starting ? "Starting engine" : "Engine offline")
-                    .font(.caption.weight(.semibold))
+                Circle()
+                    .fill(store.online ? Color.green : starting ? Color.orange : Color.secondary)
+                    .frame(width: 7, height: 7)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(store.online ? "Engine ready" : starting ? "Starting engine…" : "Engine offline")
+                        .font(.caption.weight(.semibold))
+                    Text(store.online ? "Apple Silicon · Metal" : store.status)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 Spacer(minLength: 0)
-                if starting { ProgressView().controlSize(.mini) }
+                if starting {
+                    ProgressView().controlSize(.mini)
+                } else if store.online {
+                    Menu {
+                        Button("Restart Engine", systemImage: "arrow.clockwise") {
+                            store.restartService()
+                        }
+                        .disabled(store.busy || store.service == nil)
+                        if store.needsProjectFolder {
+                            Button("Choose Project Folder…", systemImage: "folder") {
+                                store.chooseProjectFolder()
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("Engine options")
+                    .accessibilityLabel("Engine options")
+                }
             }
-            Text(store.online ? "MLX Metal · On this Mac" : store.status)
-                .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-            Button {
-                if store.needsProjectFolder { store.chooseProjectFolder() }
-                else { store.restartService() }
-            } label: {
-                Label(store.needsProjectFolder ? "Choose Project Folder…" : store.online || starting ? "Restart Engine" : "Start Engine",
-                      systemImage: store.needsProjectFolder ? "folder" : store.online || starting ? "arrow.clockwise" : "power")
-                    .frame(maxWidth: .infinity)
+            if !store.online && !starting {
+                Button {
+                    if store.needsProjectFolder {
+                        store.chooseProjectFolder()
+                    } else {
+                        store.restartService()
+                    }
+                } label: {
+                    Label(store.needsProjectFolder ? "Choose Project Folder…" : "Start Engine",
+                          systemImage: store.needsProjectFolder ? "folder" : "power")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .disabled(store.busy)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
-            .disabled(store.busy || (store.online && store.service == nil))
-            .help(store.online && store.service == nil ? "This engine was started outside Axon" : "Start or restart the local MLX engine")
         }
-        .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 13))
+        .padding(10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 11))
         .accessibilityElement(children: .contain)
     }
 }
@@ -176,14 +207,18 @@ struct AnswerCard: View {
                 Spacer()
                 Text(answer.value).font(.callout.weight(.semibold)).foregroundStyle(.primary).monospacedDigit()
             }
-            if let noul = answer.noul {
-                HStack {
-                    Text("Probability of Yes")
-                    Spacer()
-                    Text(noul, format: .percent.precision(.fractionLength(1))).monospacedDigit()
-                }.font(.caption).foregroundStyle(.secondary)
-            }
-            if let confidence = answer.displayedConfidence {
+            if let prob = answer.displayedOutcomeProbability, let label = answer.displayedOutcomeLabel {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(label)
+                        Spacer()
+                        Text(prob, format: .percent.precision(.fractionLength(1))).monospacedDigit()
+                    }.font(.caption).foregroundStyle(.secondary)
+                    ProgressView(value: max(0, min(1, prob))).tint(.accentColor)
+                        .accessibilityLabel(label)
+                        .accessibilityValue(prob.formatted(.percent.precision(.fractionLength(1))))
+                }.help("Probability of the displayed outcome (\(answer.value)). Full distribution in disclosure below.")
+            } else if let confidence = answer.displayedConfidence {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(answer.confidenceLabel)
@@ -217,17 +252,17 @@ struct ResultCard: View {
         if let result = message.prediction {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Label("Axon", systemImage: "waveform.path").font(.headline)
+                    Label("AXON", systemImage: "waveform.path").font(.headline)
                     Spacer()
-                    Text("\(result.latency_ms, specifier: "%.1f") ms")
-                        .monospacedDigit().font(.caption).foregroundStyle(.secondary)
                 }
                 if includeMessage { Text(message.text).font(.callout).fixedSize(horizontal: false, vertical: true) }
                 ForEach(result.answers.keys.sorted(), id: \.self) { key in
                     if let answer = result.answers[key] { AnswerCard(name: key, answer: answer) }
                 }
                 HStack {
-                    Text("\(result.usage["input_tokens"] ?? 0) tokens · MLX Metal").font(.caption).foregroundStyle(.tertiary)
+                    Text("\(result.latency_ms, specifier: "%.1f") ms")
+                        .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+                        .help("Server processing time, including queue wait.")
                     Spacer()
                     if let store {
                         Button("Draft Reply", systemImage: "text.bubble") { store.startDraftReply(for: message) }
@@ -291,8 +326,6 @@ private struct DraftReplyPanel: View {
                                 else { confirmInsert = true }
                             }
                         }.controlSize(.small)
-                        Text("The composer analyzes text; it does not send replies to customers.")
-                            .font(.caption2).foregroundStyle(.secondary)
                     }.padding(.top, 8)
                 }.font(.caption.weight(.semibold))
             }

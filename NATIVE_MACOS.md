@@ -1,21 +1,21 @@
-# Axon for macOS
+# AXON for macOS
 
 A native SwiftUI + AppKit application with a resident Python MLX decision engine. The app uses no HTML, CSS, WebView, or Electron. Existing PyTorch files remain available for reference and fallback by explicit choice.
 
 ## Run on this Mac
 
-Open `dist/Axon.app` after building:
+Open `dist/AXON.app` after building:
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-mlx.txt
 bash scripts/build_macos.sh
-open dist/Axon.app
+open dist/AXON.app
 ```
 
 Requires Apple Silicon, macOS 14+, and Xcode with the macOS 26+ SDK to compile Liquid Glass. Native glass is used on macOS 26+; older systems use native materials. System font, SF Symbols, semantic colors, native toolbar, sidebar, menus, settings and accessibility controls are used throughout. Reduced Motion disables custom scroll/pane animations.
 
-The build stores this repository's location in the app bundle. The app starts `.venv/bin/python chat_server_mlx.py` automatically, loads the multilingual model, and connects only to `127.0.0.1:7861`. Change the repository location in **Axon → Settings** if you move it. Quit the app to stop the service it launched. An independently running service is left alone.
+The build stores this repository's location in the app bundle. The app starts `.venv/bin/python chat_server_mlx.py` automatically, loads the multilingual model, and connects only to `127.0.0.1:7861`. Change the repository location in **AXON → Settings** if you move it. Quit the app to stop the service it launched. An independently running service is left alone.
 
 You do not need to start the server manually for normal use. The sidebar shows engine status and a native **Start Engine** or **Restart Engine** button. If the repository has moved, **Choose Project Folder…** appears there. The app also tries to restart a failed engine. Its HTTP endpoint is a loopback bridge between SwiftUI and the Python MLX runtime; it is not a remote chat service and the app does not send messages to a cloud endpoint.
 
@@ -23,15 +23,15 @@ This is a locally signed development application. It currently needs the reposit
 
 ## System Integration & Security (Stage 4)
 
-Axon integrates directly into macOS workflows through native system hooks:
+AXON integrates directly into macOS workflows through native system hooks:
 
 - **Menu Bar HUD**: A waveform icon in the system status bar provides instant access to a compact Quick Triage HUD (`NSPopover` owned by `AppDelegate`). The popover shares the exact same interface across the menu bar icon, global hotkey, deep links, and Services menu.
-- **Global Hotkey (`Control + Option + L`)**: Toggle the Quick Triage HUD from any application using Carbon's `RegisterEventHotKey` API. Works with ad-hoc code signing without requiring Accessibility permissions (`AXIsProcessTrusted`). Configurable presets (`⌃⌥L`, `⌃⌘L`, `⌥⇧L`, `⌃⌥T`, `Disabled`) in **Axon → Settings**, displaying an inline error if conflict occurs.
+- **Global Hotkey (`Control + Option + L`)**: Toggle the Quick Triage HUD from any application using Carbon's `RegisterEventHotKey` API. Works with ad-hoc code signing without requiring Accessibility permissions (`AXIsProcessTrusted`). Configurable presets (`⌃⌥L`, `⌃⌘L`, `⌥⇧L`, `⌃⌥T`, `Disabled`) in **AXON → Settings**, displaying an inline error if conflict occurs.
 - **URL Scheme (`axon://triage?text=...`)**: Launch quick triage via deep links (e.g. `open "axon://triage?text=Need%20help%20with%20billing"`). Queries are percent-decoded, capped at 2,000 characters, unknown hosts/parameters are ignored, and links never trigger auto-drafting or exports. (Legacy `laya://triage` links are also accepted).
-- **macOS Services ("Triage with Axon")**: Highlight text in any application (Safari, Mail, Notes, Slack), right-click, and select **Services → Triage with Axon** to open the HUD with the selection triaged.
-- **Per-Session Auth Token (`AXON_AUTH_TOKEN`)**: When launched by Axon, the app generates a cryptographically secure 16-byte random token (`SecRandomCopyBytes`) passed via the `AXON_AUTH_TOKEN` environment variable (never on the CLI, preventing leaks in `ps`). The client transmits this in `X-Axon-Token` (with fallback to `X-Laya-Token`) for all inference requests. The server keeps this token optional so manual CLI runs, curl scripts, and tests continue to work without a token.
+- **macOS Services ("Triage with AXON")**: Highlight text in any application (Safari, Mail, Notes, Slack), right-click, and select **Services → Triage with AXON** to open the HUD with the selection triaged.
+- **Per-Session Auth Token (`AXON_AUTH_TOKEN`)**: When launched by AXON, the app generates a cryptographically secure 16-byte random token (`SecRandomCopyBytes`) passed via the `AXON_AUTH_TOKEN` environment variable (never on the CLI, preventing leaks in `ps`). The client transmits this in `X-Axon-Token` (with fallback to `X-Laya-Token`) for all inference requests. The server keeps this token optional so manual CLI runs, curl scripts, and tests continue to work without a token.
 - **Host Header & CORS Isolation**: The HTTP server enforces that `Host` headers match `127.0.0.1` or `localhost`, strictly binds to loopback, sends no permissive CORS headers, and rejects browser `Origin` headers to protect against DNS rebinding and cross-site scripting.
-- **Process Lifecycle & Port Conflict**: A background parent watcher thread in Python monitors `os.getppid()`. If Axon quits normally or is force-killed (`kill -9`), the engine terminates immediately. If port 7861 is occupied, Axon detects whether an existing engine is ours, selects an alternative port (e.g. 7862), or reports a clear error.
+- **Process Lifecycle & Port Conflict**: A background parent watcher thread in Python monitors `os.getppid()`. If AXON quits normally or is force-killed (`kill -9`), the engine terminates immediately. If port 7861 is occupied, AXON detects whether an existing engine is ours, selects an alternative port (e.g. 7862), or reports a clear error.
 
 ## Model weights
 
@@ -77,7 +77,7 @@ Optional conversion, keeping safetensors and strict parameter validation:
 - Light, dark and system appearance; five semantic accent selections.
 - ⌘Return to analyze, ⌘N for a new conversation, ⌘K to clear, ⌘1–4 for workflows.
 
-### Give Axon your own questions
+### Give AXON your own questions
 
 1. Select **Schema** in the right inspector. Choose **Start blank** if you want only your own questions; otherwise the builder adds to the selected workflow.
 2. Click **Add Question…**. Give it a short ID such as `refund_requested`, then write a specific instruction such as “Does the message in `body` explicitly request a refund?”

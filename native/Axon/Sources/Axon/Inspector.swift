@@ -12,12 +12,14 @@ struct Inspector: View {
                     Spacer()
                     Image(systemName: "slider.horizontal.3").foregroundStyle(.secondary)
                 }
-                Picker("Inspector", selection: $store.inspectorTab) {
+                Picker("Inspector tabs", selection: $store.inspectorTab) {
                     Text("Decisions").tag("Decisions")
                     Text("Schema").tag("Schema")
                     Text("JSON").tag("JSON")
                 }
                 .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel("Inspector tabs")
                 if store.inspectorTab == "Schema" {
                     schemaPane(editorHeight: max(220, geometry.size.height - 255))
                 } else if store.inspectorTab == "JSON" {
@@ -74,7 +76,7 @@ struct Inspector: View {
                         }
                         .buttonStyle(.borderless)
                         .disabled(store.isGeneratingSchema || store.schemaPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !store.online)
-                        .help("Generate Axon question schema with local Qwen model")
+                        .help("Generate AXON question schema with local Qwen model")
                     }
 
                     if let error = store.schemaGenerationError {
@@ -85,7 +87,7 @@ struct Inspector: View {
                 .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Tell Axon what to decide").font(.callout.weight(.semibold))
+                    Text("Tell AXON what to decide").font(.callout.weight(.semibold))
                     Text("Pick a workflow, or add your own question. Then paste the message in the chat and press Analyze.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Button("Add Question…", systemImage: "plus") { showQuestionBuilder = true }
@@ -123,24 +125,34 @@ struct Inspector: View {
     }
     private var decisionsPane: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 10) {
                     Label("ON-DEVICE ENGINE", systemImage: "cpu").font(.system(size: 10, weight: .semibold)).tracking(1).foregroundStyle(.secondary)
                     Text("Apple MLX").font(.title2.weight(.semibold))
-                    Text("Native Metal acceleration").font(.caption).foregroundStyle(.secondary)
                     Divider().padding(.vertical, 4)
                     metric("Status", store.online ? "Ready" : "Offline")
                     metric("Active memory", store.memory)
                     metric("Checkpoint", store.checkpoint)
                 }.padding(16).background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 14))
-                latencyPanel
+
                 if let result = store.latest?.prediction {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("LAST DECISION").font(.system(size: 10, weight: .semibold)).tracking(1).foregroundStyle(.secondary)
-                        Text("\(result.latency_ms, specifier: "%.1f")").font(.system(size: 38, weight: .light, design: .rounded)).monospacedDigit() + Text(" ms").font(.callout).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("LATEST PREDICTION").font(.system(size: 10, weight: .semibold)).tracking(1).foregroundStyle(.secondary)
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text("\(result.latency_ms, specifier: "%.1f")")
+                                .font(.system(size: 32, weight: .light, design: .rounded))
+                                .monospacedDigit()
+                            Text("ms").font(.callout).foregroundStyle(.secondary)
+                        }
+                        .help("Server processing time, including queue wait.")
+                        .accessibilityLabel("Latest prediction latency \(String(format: "%.1f", result.latency_ms)) milliseconds")
+
+                        Divider().padding(.vertical, 2)
                         metric("Input tokens", String(result.usage["input_tokens"] ?? 0))
                         metric("Questions", String(result.answers.count))
                     }
+                    .padding(14)
+                    .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
                 } else {
                     VStack(alignment: .leading, spacing: 10) {
                         Image(systemName: "chart.bar.xaxis").font(.title).foregroundStyle(.tertiary)
@@ -148,18 +160,16 @@ struct Inspector: View {
                         Text("Latency, confidence, and the full response appear here after your first decision.").font(.caption).foregroundStyle(.secondary).lineSpacing(3)
                     }.padding(.vertical, 8)
                 }
-                Divider()
-                Label("Built for privacy", systemImage: "lock.shield").font(.callout.weight(.medium))
-                Text("Inference runs locally. Conversations are saved in your Mac’s Application Support folder.")
-                    .font(.caption).foregroundStyle(.secondary).lineSpacing(3)
+
+                latencyPanel
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
     }
     @ViewBuilder private var latencyPanel: some View {
-        if let summary = LatencySummary(store.latencyHistory) {
+        if let summary = LatencySummary(store.latencyHistory), summary.hasSufficientSamples {
             VStack(alignment: .leading, spacing: 12) {
-                Text("RECENT LATENCY").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text("RECENT LATENCY").font(.system(size: 10, weight: .semibold)).tracking(1).foregroundStyle(.secondary)
                 HStack {
                     latencyBadge("Min", summary.minimum)
                     latencyBadge("Average", summary.average)
@@ -173,9 +183,11 @@ struct Inspector: View {
                 }
                 .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: 44)
                 .accessibilityLabel("Recent prediction latency in milliseconds, oldest to newest")
-                Text("Last \(store.latencyHistory.count) predictions · this session")
+                Text("Last \(store.latencyHistory.count) recent chat predictions")
                     .font(.caption2).foregroundStyle(.secondary)
             }
+            .padding(14)
+            .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
         }
     }
     private func latencyBadge(_ title: String, _ value: Double) -> some View {

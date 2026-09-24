@@ -14,7 +14,7 @@ enum VerdictExport {
     }
     static func markdown(for message: Message) throws -> String {
         guard let prediction = message.prediction else { throw ExportError.noResult }
-        var lines = ["Axon decision summary", "", "| Field | Result | Probability of Yes | Confidence measure | Value |",
+        var lines = ["AXON decision summary", "", "| Field | Result | Probability of Yes | Confidence measure | Value |",
                      "| --- | --- | --- | --- | --- |"]
         for key in prediction.answers.keys.sorted() {
             guard let answer = prediction.answers[key] else { continue }
@@ -54,12 +54,17 @@ enum VerdictExport {
 }
 
 struct LatencySummary {
+    static let minimumSampleCount = 8
     let minimum: Double
     let average: Double
     let maximum: Double
+    let count: Int
+    var hasSufficientSamples: Bool { count >= Self.minimumSampleCount }
+
     init?(_ history: [Double]) {
         let values = history.filter { $0.isFinite && $0 >= 0 }
         guard let first = values.first else { return nil }
+        count = values.count
         minimum = values.min() ?? first
         maximum = values.max() ?? first
         average = values.reduce(0, +) / Double(values.count)

@@ -1,0 +1,99 @@
+import XCTest
+import SwiftUI
+import AppKit
+@testable import Axon
+
+final class ViewRenderTests: XCTestCase {
+    @MainActor
+    func testRenderKeyViews() throws {
+        let store = Store()
+
+        // 1. Empty state
+        let emptyView = Workspace(store: store)
+            .frame(width: 1000, height: 700)
+            .environment(\.colorScheme, .dark)
+
+        let rendererEmpty = ImageRenderer(content: emptyView)
+        rendererEmpty.proposedSize = ProposedViewSize(width: 1000, height: 700)
+        if let nsImage = rendererEmpty.nsImage,
+           let tiff = nsImage.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: "/tmp/axon-render-empty.png"))
+        }
+
+        // 2. Result card with draft open
+        var msg = Message(text: "We were charged twice for March. Please review the duplicate charge and refund it.")
+        let rawPrediction = #"""
+        {
+            "status": "success",
+            "model": "laya-mlx",
+            "latency_ms": 18.4,
+            "usage": {"input_tokens": 42, "output_tokens": 0},
+            "answers": {
+                "department": {
+                    "type": "choice",
+                    "choice": "billing",
+                    "confidence": 0.92,
+                    "probabilities": {"billing": 0.92, "technical": 0.05, "other": 0.03}
+                },
+                "refund_requested": {
+                    "type": "noul",
+                    "noul": 0.96
+                },
+                "urgency": {
+                    "type": "score",
+                    "score": 2.0,
+                    "confidence": 0.85,
+                    "legend": {"1": "Low", "2": "Medium", "3": "High"},
+                    "probabilities": {"1": 0.05, "2": 0.85, "3": 0.10}
+                }
+            }
+        }
+        """#
+        let pred = try JSONDecoder().decode(Prediction.self, from: Data(rawPrediction.utf8))
+        msg.prediction = pred
+        msg.raw = rawPrediction
+
+        store.draftReplyText[msg.id] = "Thank you for reaching out. We have noted your request regarding the duplicate charge for March and our billing department will review the transaction."
+        store.selectedTone = .professional
+
+        let resultView = ResultCard(message: msg, store: store, includeMessage: true)
+            .padding(20)
+            .frame(width: 600)
+            .environment(\.colorScheme, .dark)
+
+        let rendererResult = ImageRenderer(content: resultView)
+        rendererResult.proposedSize = ProposedViewSize(width: 600, height: 500)
+        if let nsImage = rendererResult.nsImage,
+           let tiff = nsImage.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: "/tmp/axon-render-result-draft.png"))
+        }
+
+        // 3. Inspector
+        var conv = Conversation()
+        conv.messages = [msg]
+        store.conversations = [conv]
+        store.selection = conv.id
+        store.latencyHistory = [18.4, 20.1, 16.5, 19.2, 17.8, 22.0, 18.0, 19.5]
+
+        let inspectorView = Inspector(store: store)
+            .frame(width: 340, height: 600)
+            .environment(\.colorScheme, .dark)
+
+        let rendererInspector = ImageRenderer(content: inspectorView)
+        rendererInspector.proposedSize = ProposedViewSize(width: 340, height: 600)
+        if let nsImage = rendererInspector.nsImage,
+           let tiff = nsImage.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: "/tmp/axon-render-inspector.png"))
+        }
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: "/tmp/axon-render-empty.png"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: "/tmp/axon-render-result-draft.png"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: "/tmp/axon-render-inspector.png"))
+    }
+}
