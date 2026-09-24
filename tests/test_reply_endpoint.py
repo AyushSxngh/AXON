@@ -60,11 +60,18 @@ class ReplyEndpointTests(unittest.TestCase):
         self.assertIn('Unauthorized', h.reply.call_args.args[1]['error'])
 
         # Wrong token -> 401
-        h.headers['X-Laya-Token'] = 'wrong_token'
+        h.headers['X-Axon-Token'] = 'wrong_token'
         h.do_POST()
         self.assertEqual(h.reply.call_args.args[0], 401)
 
-        # Valid token -> succeeds (calls draft)
+        # Valid X-Axon-Token -> succeeds
+        h.headers['X-Axon-Token'] = 'secret_abc_123'
+        h.do_POST()
+        self.assertEqual(h.reply.call_args.args[0], 200)
+
+        # Valid fallback X-Laya-Token -> also succeeds
+        del h.headers['X-Axon-Token']
         h.headers['X-Laya-Token'] = 'secret_abc_123'
+        h.rfile.seek(0)
         h.do_POST()
         self.assertEqual(h.reply.call_args.args[0], 200)

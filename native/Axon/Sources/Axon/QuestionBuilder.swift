@@ -21,7 +21,7 @@ struct QuestionBuilder: View {
                 Image(systemName: "text.badge.plus").font(.title2).foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("New question").font(.title2.weight(.semibold))
-                    Text("Choose what Laya should decide about each message.")
+                    Text("Choose what Axon should decide about each message.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }.padding([.horizontal, .top], 24).padding(.bottom, 8)
@@ -49,7 +49,7 @@ struct QuestionBuilder: View {
                     }
                 } else {
                     Section {
-                        Label("Laya will return a Yes probability and the more likely outcome.", systemImage: "checkmark.circle")
+                        Label("Axon will return a Yes probability and the more likely outcome.", systemImage: "checkmark.circle")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

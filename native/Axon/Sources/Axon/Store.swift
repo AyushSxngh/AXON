@@ -41,7 +41,16 @@ import AppKit
     var hudBusy = false
     var hudError: String?
     var onShowHud: (() -> Void)?
-    private let storage = URL.applicationSupportDirectory.appending(path: "Laya/conversations.json")
+    private let storage: URL = {
+        let appSupport = URL.applicationSupportDirectory
+        let axonStorage = appSupport.appending(path: "Axon/conversations.json")
+        let legacyStorage = appSupport.appending(path: "Laya/conversations.json")
+        if !FileManager.default.fileExists(atPath: axonStorage.path) && FileManager.default.fileExists(atPath: legacyStorage.path) {
+            try? FileManager.default.createDirectory(at: axonStorage.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? FileManager.default.copyItem(at: legacyStorage, to: axonStorage)
+        }
+        return axonStorage
+    }()
     var current: Conversation? { conversations.first { $0.id == selection } }
     var selectedPreset: Preset? { presets.first { $0.id == current?.preset } }
     var latest: Message? { current?.messages.last }
@@ -62,6 +71,7 @@ import AppKit
     }
     func signRequest(_ request: inout URLRequest) {
         if let token = authToken, !token.isEmpty {
+            request.setValue(token, forHTTPHeaderField: "X-Axon-Token")
             request.setValue(token, forHTTPHeaderField: "X-Laya-Token")
         }
     }
@@ -104,7 +114,7 @@ import AppKit
             let reply = try JSONDecoder().decode(ReplyResponse.self, from: data)
             guard (response as? HTTPURLResponse)?.statusCode == 200,
                   reply.status == "success", let text = reply.draft, !text.isEmpty else {
-                throw NSError(domain: "Laya", code: 1, userInfo: [NSLocalizedDescriptionKey: reply.error ?? "Could not generate a draft."])
+                throw NSError(domain: "Axon", code: 1, userInfo: [NSLocalizedDescriptionKey: reply.error ?? "Could not generate a draft."])
             }
             replyModelLoaded = true
             draftReplyText[message.id] = text
@@ -226,7 +236,7 @@ import AppKit
                   let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let questions = json["questions"] as? [String: Any] else {
                 let errObj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-                throw NSError(domain: "Laya", code: 1, userInfo: [NSLocalizedDescriptionKey: errObj?["error"] as? String ?? "Failed to generate schema"])
+                throw NSError(domain: "Axon", code: 1, userInfo: [NSLocalizedDescriptionKey: errObj?["error"] as? String ?? "Failed to generate schema"])
             }
             let prettyData = try JSONSerialization.data(withJSONObject: questions, options: [.prettyPrinted, .sortedKeys])
             if let prettyString = String(data: prettyData, encoding: .utf8) {
@@ -242,12 +252,12 @@ import AppKit
         guard service == nil else { return }
         lastStartAttempt = Date()
         let configured = UserDefaults.standard.string(forKey: "projectPath") ?? ""
-        let root = configured.isEmpty ? Bundle.main.object(forInfoDictionaryKey: "LayaProjectPath") as? String ?? "" : configured
+        let root = configured.isEmpty ? (Bundle.main.object(forInfoDictionaryKey: "AxonProjectPath") as? String ?? Bundle.main.object(forInfoDictionaryKey: "LayaProjectPath") as? String ?? "") : configured
         let folder = URL(fileURLWithPath: root)
         let python = folder.appending(path: ".venv/bin/python")
         guard !root.isEmpty, FileManager.default.isExecutableFile(atPath: python.path), FileManager.default.fileExists(atPath: folder.appending(path: "chat_server_mlx.py").path) else {
             needsProjectFolder = true
-            status = "Choose the Laya project folder"; return
+            status = "Choose the Axon project folder"; return
         }
         needsProjectFolder = false
         let targetPort = findAvailablePort(startingAt: 7861)
@@ -257,12 +267,14 @@ import AppKit
         process.currentDirectoryURL = folder
         var env = ProcessInfo.processInfo.environment
         if let token = authToken {
+            env["AXON_AUTH_TOKEN"] = token
             env["LAYA_AUTH_TOKEN"] = token
         }
+        env["AXON_WATCH_PARENT"] = "1"
         env["LAYA_WATCH_PARENT"] = "1"
         process.environment = env
         do {
-            let logs = URL.applicationSupportDirectory.appending(path: "Laya")
+            let logs = URL.applicationSupportDirectory.appending(path: "Axon")
             try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
             let log = logs.appending(path: "engine.log")
             if !FileManager.default.fileExists(atPath: log.path) { FileManager.default.createFile(atPath: log.path, contents: nil) }
@@ -316,7 +328,7 @@ import AppKit
     func restartService() {
         guard !busy else { return }
         if service == nil && online {
-            failure = "This engine was started outside Laya. Restart it from the process that launched it."
+            failure = "This engine was started outside Axon. Restart it from the process that launched it."
             return
         }
         stopService()
@@ -328,7 +340,7 @@ import AppKit
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.prompt = "Choose Laya"
+        panel.prompt = "Choose Axon"
         if panel.runModal() == .OK, let url = panel.url {
             UserDefaults.standard.set(url.path, forKey: "projectPath")
             restartService()
@@ -395,7 +407,7 @@ import AppKit
             let (data, response) = try await URLSession.shared.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else {
                 let error = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-                throw NSError(domain: "Laya", code: 1, userInfo: [NSLocalizedDescriptionKey: error?["error"] as? String ?? "Engine request failed"])
+                throw NSError(domain: "Axon", code: 1, userInfo: [NSLocalizedDescriptionKey: error?["error"] as? String ?? "Engine request failed"])
             }
             let result = try JSONDecoder().decode(Prediction.self, from: data)
             latencyHistory = LatencySummary.appending(result.latency_ms, to: latencyHistory)
@@ -429,7 +441,7 @@ import AppKit
             let (data, response) = try await URLSession.shared.data(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else {
                 let errObj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-                throw NSError(domain: "Laya", code: 1, userInfo: [NSLocalizedDescriptionKey: errObj?["error"] as? String ?? "Triage request failed"])
+                throw NSError(domain: "Axon", code: 1, userInfo: [NSLocalizedDescriptionKey: errObj?["error"] as? String ?? "Triage request failed"])
             }
             let result = try JSONDecoder().decode(Prediction.self, from: data)
             var msg = Message(text: clean)
@@ -452,7 +464,7 @@ import AppKit
         save()
     }
     nonisolated static func parseTriageURL(_ url: URL) -> String? {
-        guard url.scheme?.lowercased() == "laya" else { return nil }
+        guard let scheme = url.scheme?.lowercased(), scheme == "axon" || scheme == "laya" else { return nil }
         guard let host = url.host?.lowercased(), host == "triage" else { return nil }
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         guard let text = components.queryItems?.first(where: { $0.name == "text" })?.value, !text.isEmpty else { return nil }

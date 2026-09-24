@@ -57,7 +57,7 @@ final class HotkeyManager {
 
         installHandlerIfNeeded()
 
-        let hotKeyID = EventHotKeyID(signature: OSType(0x4C415941), id: 1) // 'LAYA'
+        let hotKeyID = EventHotKeyID(signature: OSType(0x41584F4E), id: 1) // 'AXON'
         let status = RegisterEventHotKey(config.keyCode, config.modifiers, hotKeyID, GetApplicationEventTarget(), 0, &hotKeyRef)
         if status != noErr {
             let msg = status == eventHotKeyExistsErr
@@ -83,7 +83,7 @@ final class HotkeyManager {
                 nil,
                 &hotKeyID
             )
-            if status == noErr && hotKeyID.signature == OSType(0x4C415941) {
+            if status == noErr && (hotKeyID.signature == OSType(0x41584F4E) || hotKeyID.signature == OSType(0x4C415941)) {
                 DispatchQueue.main.async {
                     HotkeyManager.shared.onTrigger?()
                 }

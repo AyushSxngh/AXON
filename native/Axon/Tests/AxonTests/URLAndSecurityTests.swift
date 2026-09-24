@@ -1,17 +1,22 @@
 import XCTest
-@testable import Laya
+@testable import Axon
 
 final class URLAndSecurityTests: XCTestCase {
     func testValidURLParsing() {
-        let url = URL(string: "laya://triage?text=Need%20help%20with%20billing")!
-        let parsed = Store.parseTriageURL(url)
-        XCTAssertEqual(parsed, "Need help with billing")
+        let axonURL = URL(string: "axon://triage?text=Need%20help%20with%20billing")!
+        let parsedAxon = Store.parseTriageURL(axonURL)
+        XCTAssertEqual(parsedAxon, "Need help with billing")
+
+        // Legacy compatibility
+        let layaURL = URL(string: "laya://triage?text=Need%20help%20with%20billing")!
+        let parsedLaya = Store.parseTriageURL(layaURL)
+        XCTAssertEqual(parsedLaya, "Need help with billing")
     }
 
     func testOverLongTextCappedAt2000() {
         let longText = String(repeating: "x", count: 2500)
         let encoded = longText.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)!
-        let url = URL(string: "laya://triage?text=\(encoded)")!
+        let url = URL(string: "axon://triage?text=\(encoded)")!
         let parsed = Store.parseTriageURL(url)
         XCTAssertNotNil(parsed)
         XCTAssertEqual(parsed?.count, 2000)
@@ -19,10 +24,10 @@ final class URLAndSecurityTests: XCTestCase {
     }
 
     func testUnknownHostIgnored() {
-        let url1 = URL(string: "laya://other?text=Hello")!
+        let url1 = URL(string: "axon://other?text=Hello")!
         XCTAssertNil(Store.parseTriageURL(url1))
 
-        let url2 = URL(string: "laya://settings?text=Hello")!
+        let url2 = URL(string: "axon://settings?text=Hello")!
         XCTAssertNil(Store.parseTriageURL(url2))
 
         let url3 = URL(string: "https://triage?text=Hello")!
@@ -30,18 +35,18 @@ final class URLAndSecurityTests: XCTestCase {
     }
 
     func testMissingOrEmptyTextIgnored() {
-        let url1 = URL(string: "laya://triage")!
+        let url1 = URL(string: "axon://triage")!
         XCTAssertNil(Store.parseTriageURL(url1))
 
-        let url2 = URL(string: "laya://triage?text=")!
+        let url2 = URL(string: "axon://triage?text=")!
         XCTAssertNil(Store.parseTriageURL(url2))
 
-        let url3 = URL(string: "laya://triage?other=value")!
+        let url3 = URL(string: "axon://triage?other=value")!
         XCTAssertNil(Store.parseTriageURL(url3))
     }
 
     func testUnknownQueryParametersIgnored() {
-        let url = URL(string: "laya://triage?text=Valid&hack=true&draft=yes")!
+        let url = URL(string: "axon://triage?text=Valid&hack=true&draft=yes")!
         let parsed = Store.parseTriageURL(url)
         XCTAssertEqual(parsed, "Valid")
     }

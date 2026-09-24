@@ -1,6 +1,6 @@
 # Local reply drafts
 
-Drafts are preliminary text for human review. Laya does not send them to a customer.
+Drafts are preliminary text for human review. Axon does not send them to a customer.
 The composer still analyzes text; inserting a draft does not send it externally.
 Drafts and tone selection are session-only and are not saved in conversation history.
 
@@ -61,35 +61,35 @@ Construct a request from an actual prediction, preserving the nested answers sha
 curl -sS http://127.0.0.1:7861/api/predict \
   -H 'Content-Type: application/json' \
   -d '{"message":"We were charged twice for March. Please review the duplicate charge and refund it.","preset":"demo_triage"}' \
-  > /tmp/laya-verdict.json
+  > /tmp/axon-verdict.json
 .venv/bin/python - <<'PY'
 import json
 from pathlib import Path
-result = json.loads(Path('/tmp/laya-verdict.json').read_text())
+result = json.loads(Path('/tmp/axon-verdict.json').read_text())
 request = {
     'message': 'We were charged twice for March. Please review the duplicate charge and refund it.',
     'answers': result['answers'],
     'tone': 'professional',
 }
-Path('/tmp/laya-reply-request.json').write_text(json.dumps(request))
+Path('/tmp/axon-reply-request.json').write_text(json.dumps(request))
 PY
 curl -sS http://127.0.0.1:7861/api/reply/draft \
   -H 'Content-Type: application/json' \
-  --data-binary @/tmp/laya-reply-request.json
+  --data-binary @/tmp/axon-reply-request.json
 ```
 
 Success: `{"status":"success","draft":"…","latency_ms":123.4}`.
 Errors: `{"status":"error","error":"…"}` with HTTP 400 (invalid input),
-401 (invalid/missing token when `LAYA_AUTH_TOKEN` is configured),
+401 (invalid/missing token when `AXON_AUTH_TOKEN` is configured),
 429 (another draft), 503 (model not loaded), 504 (deadline), or 500 (generation failure).
 Unknown tones fall back to professional.
 
-When `LAYA_AUTH_TOKEN` is configured in the environment, include `-H "X-Laya-Token: $LAYA_AUTH_TOKEN"` in requests. When unset (default for manual CLI usage), requests without token succeed normally.
+When `AXON_AUTH_TOKEN` is configured in the environment, include `-H "X-Axon-Token: $AXON_AUTH_TOKEN"` (or legacy `X-Laya-Token`) in requests. When unset (default for manual CLI usage), requests without token succeed normally.
 
 ## Verification and manual checks
 
 Run `.venv/bin/python -m unittest discover -s tests -v`, `swift test --disable-sandbox`
-inside `native/Laya`, and `bash scripts/build_macos.sh`. The real-model reply test
+inside `native/Axon`, and `bash scripts/build_macos.sh`. The real-model reply test
 skips when the Qwen inference files are unavailable locally; it never downloads them.
 Run `.venv/bin/python scripts/benchmark_reply.py` for real HTTP contention measurements.
 

@@ -11,7 +11,7 @@ import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
-from chat_server_mlx import LayaServer, PRESETS
+from chat_server_mlx import AxonServer, PRESETS
 from mlx_engine.schema_generator import _get_llm, get_loaded_llm
 from mlx_engine.reply_generator import MODEL_ID
 
@@ -19,9 +19,9 @@ from mlx_engine.reply_generator import MODEL_ID
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--runs', type=int, default=100)
-    parser.add_argument('--output', default='/tmp/laya-reply-benchmark.json')
+    parser.add_argument('--output', default='/tmp/axon-reply-benchmark.json')
     args = parser.parse_args()
-    server = LayaServer(('127.0.0.1', 0))
+    server = AxonServer(('127.0.0.1', 0))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     base = f'http://127.0.0.1:{server.server_port}'

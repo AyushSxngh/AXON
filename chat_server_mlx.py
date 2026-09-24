@@ -73,11 +73,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Origin'):
             self.reply(403, {'status': 'error', 'error': 'Browser origins are not accepted'})
             return False
-        auth_token = getattr(self.server, 'auth_token', None) or os.environ.get('LAYA_AUTH_TOKEN')
+        auth_token = getattr(self.server, 'auth_token', None) or os.environ.get('AXON_AUTH_TOKEN') or os.environ.get('LAYA_AUTH_TOKEN')
         if auth_token and self.path not in ('/health', '/api/status'):
-            client_token = self.headers.get('X-Laya-Token', '')
+            client_token = self.headers.get('X-Axon-Token') or self.headers.get('X-Laya-Token', '')
             if not hmac.compare_digest(client_token, auth_token):
-                self.reply(401, {'status': 'error', 'error': 'Unauthorized: invalid or missing X-Laya-Token'})
+                self.reply(401, {'status': 'error', 'error': 'Unauthorized: invalid or missing X-Axon-Token'})
                 return False
         return True
 
@@ -167,7 +167,7 @@ def start_parent_watcher():
     threading.Thread(target=watch, daemon=True).start()
 
 
-class LayaServer(ThreadingHTTPServer):
+class AxonServer(ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self, address, checkpoint='multilingual', agent=None, auth_token=None):
@@ -175,7 +175,7 @@ class LayaServer(ThreadingHTTPServer):
         from mlx_engine.gpu_worker import GPUWorker
         from mlx_engine.reply_generator import ReplyGenerator
         super().__init__(address, Handler)
-        self.auth_token = auth_token or os.environ.get('LAYA_AUTH_TOKEN')
+        self.auth_token = auth_token or os.environ.get('AXON_AUTH_TOKEN') or os.environ.get('LAYA_AUTH_TOKEN')
         self.stopping = False
         self.checkpoint = checkpoint
         self.gpu = GPUWorker()
@@ -194,22 +194,25 @@ class LayaServer(ThreadingHTTPServer):
             self.gpu.close()
 
 
+LayaServer = AxonServer
+
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--port',type=int,default=7861)
     p.add_argument('--checkpoint',default='multilingual')
     p.add_argument('--watch-parent',action='store_true',help='Exit when parent process dies')
     args=p.parse_args()
-    if args.watch_parent or os.environ.get('LAYA_WATCH_PARENT') or os.environ.get('LAYA_AUTH_TOKEN'):
+    if args.watch_parent or os.environ.get('AXON_WATCH_PARENT') or os.environ.get('LAYA_WATCH_PARENT') or os.environ.get('AXON_AUTH_TOKEN') or os.environ.get('LAYA_AUTH_TOKEN'):
         start_parent_watcher()
     try:
-        server=LayaServer(('127.0.0.1',args.port), checkpoint=args.checkpoint)
+        server=AxonServer(('127.0.0.1',args.port), checkpoint=args.checkpoint)
     except OSError as e:
         if e.errno == 48:
             sys.stderr.write(f"Error: Port {args.port} is already in use by another process.\n")
             sys.exit(48)
         raise
-    print(f'Laya MLX ready at http://127.0.0.1:{args.port}',flush=True)
+    print(f'Axon MLX ready at http://127.0.0.1:{args.port}',flush=True)
     try: server.serve_forever()
     except KeyboardInterrupt: pass
     finally: server.server_close()

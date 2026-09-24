@@ -14,7 +14,7 @@ enum VerdictExport {
     }
     static func markdown(for message: Message) throws -> String {
         guard let prediction = message.prediction else { throw ExportError.noResult }
-        var lines = ["Laya decision summary", "", "| Field | Result | Probability of Yes | Confidence measure | Value |",
+        var lines = ["Axon decision summary", "", "| Field | Result | Probability of Yes | Confidence measure | Value |",
                      "| --- | --- | --- | --- | --- |"]
         for key in prediction.answers.keys.sorted() {
             guard let answer = prediction.answers[key] else { continue }

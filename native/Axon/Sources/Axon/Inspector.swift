@@ -74,7 +74,7 @@ struct Inspector: View {
                         }
                         .buttonStyle(.borderless)
                         .disabled(store.isGeneratingSchema || store.schemaPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !store.online)
-                        .help("Generate Laya question schema with local Qwen model")
+                        .help("Generate Axon question schema with local Qwen model")
                     }
 
                     if let error = store.schemaGenerationError {
@@ -85,7 +85,7 @@ struct Inspector: View {
                 .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Tell Laya what to decide").font(.callout.weight(.semibold))
+                    Text("Tell Axon what to decide").font(.callout.weight(.semibold))
                     Text("Pick a workflow, or add your own question. Then paste the message in the chat and press Analyze.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Button("Add Question…", systemImage: "plus") { showQuestionBuilder = true }

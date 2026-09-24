@@ -1,4 +1,4 @@
-> **Native macOS + MLX:** See [NATIVE_MACOS.md](NATIVE_MACOS.md) for the SwiftUI application, local engine, build instructions, and measured validation results.
+> **Native macOS + MLX (Axon):** See [NATIVE_MACOS.md](NATIVE_MACOS.md) for the native Axon macOS SwiftUI application, local MLX engine, build instructions, and measured validation results.
 
 ---
 license: apache-2.0

@@ -10,7 +10,7 @@ struct Workspace: View {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Image(systemName: "waveform.path").font(.system(size: 24, weight: .medium)).foregroundStyle(.tint)
-                    VStack(alignment: .leading, spacing: 2) { Text("Laya").font(.title2.weight(.semibold)); Text("LOCAL INTELLIGENCE").font(.system(size: 9, weight: .semibold)).tracking(1.8).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading, spacing: 2) { Text("Axon").font(.title2.weight(.semibold)); Text("LOCAL INTELLIGENCE").font(.system(size: 9, weight: .semibold)).tracking(1.8).foregroundStyle(.secondary) }
                     Spacer()
                     Button {
                         conversationToDelete = store.selection
@@ -49,7 +49,7 @@ struct Workspace: View {
                 composer
             }
             .background(Color(nsColor: .textBackgroundColor))
-            .navigationTitle(store.selectedPreset?.title ?? "Laya")
+            .navigationTitle(store.selectedPreset?.title ?? "Axon")
             .navigationSubtitle("Private. Local. Decisive.")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -66,15 +66,15 @@ struct Workspace: View {
         } message: { _ in
             Text("This removes the conversation and its local messages. This cannot be undone.")
         }
-        .alert("Laya", isPresented: Binding(get: { store.failure != nil }, set: { if !$0 { store.failure = nil } })) { Button("OK") { store.failure = nil } } message: { Text(store.failure ?? "") }
+        .alert("Axon", isPresented: Binding(get: { store.failure != nil }, set: { if !$0 { store.failure = nil } })) { Button("OK") { store.failure = nil } } message: { Text(store.failure ?? "") }
     }
     private var welcome: some View {
         VStack(spacing: 24) {
             Spacer()
-            Image(systemName: "waveform.path").font(.system(size: 44, weight: .light)).foregroundStyle(.tint).frame(width: 88, height: 88).layaGlass()
+            Image(systemName: "waveform.path").font(.system(size: 44, weight: .light)).foregroundStyle(.tint).frame(width: 88, height: 88).axonGlass()
             VStack(spacing: 10) {
                 Text("A little clarity.\nAt the speed of thought.").font(.system(size: 32, weight: .semibold, design: .default)).tracking(-0.8).multilineTextAlignment(.center)
-                Text("Choose questions, then give Laya a message to analyze.\nYour decisions stay entirely on this Mac.").font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).lineSpacing(4)
+                Text("Choose questions, then give Axon a message to analyze.\nYour decisions stay entirely on this Mac.").font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center).lineSpacing(4)
             }
             VStack(spacing: 8) {
                 example("Route a customer request", "We were billed twice for March. Please refund the duplicate charge.", "arrow.triangle.branch", "demo_triage")
@@ -124,12 +124,12 @@ struct Workspace: View {
                         store.inspectorTab = "Schema"
                     } label: {
                         Label(store.customSchema ? "Custom questions" : store.selectedPreset?.title ?? "Choose questions", systemImage: store.customSchema ? "curlybraces" : store.selectedPreset?.symbol ?? "list.bullet.clipboard")
-                    }.buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).help("View or edit the questions Laya answers")
+                    }.buttonStyle(.plain).font(.caption).foregroundStyle(.secondary).help("View or edit the questions Axon answers")
                     Spacer()
                     Text("⌘ ↵").font(.caption).foregroundStyle(.tertiary)
                     Button { Task { await store.send() } } label: { Image(systemName: "arrow.up").font(.body.weight(.semibold)).frame(width: 24, height: 26) }.buttonStyle(.borderedProminent).clipShape(Circle()).disabled(store.busy || !store.online || store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty).accessibilityLabel("Analyze message")
                 }
-            }.padding(16).layaGlass()
+            }.padding(16).axonGlass()
             Text(store.online ? "Your message stays on this Mac." : store.status).font(.system(size: 10)).foregroundStyle(.secondary)
         }.padding(.horizontal, 28).padding(.bottom, 16).padding(.top, 10)
     }
@@ -159,7 +159,7 @@ private struct EngineControl: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.small)
             .disabled(store.busy || (store.online && store.service == nil))
-            .help(store.online && store.service == nil ? "This engine was started outside Laya" : "Start or restart the local MLX engine")
+            .help(store.online && store.service == nil ? "This engine was started outside Axon" : "Start or restart the local MLX engine")
         }
         .padding(12)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 13))
@@ -217,7 +217,7 @@ struct ResultCard: View {
         if let result = message.prediction {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Label("Laya", systemImage: "waveform.path").font(.headline)
+                    Label("Axon", systemImage: "waveform.path").font(.headline)
                     Spacer()
                     Text("\(result.latency_ms, specifier: "%.1f") ms")
                         .monospacedDigit().font(.caption).foregroundStyle(.secondary)

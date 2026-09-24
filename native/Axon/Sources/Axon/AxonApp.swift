@@ -12,7 +12,7 @@ import AppKit
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
-            button.image = NSImage(systemSymbolName: "waveform.path", accessibilityDescription: "Laya Quick Triage")
+            button.image = NSImage(systemSymbolName: "waveform.path", accessibilityDescription: "Axon Quick Triage")
             button.target = self
             button.action = #selector(togglePopover(_:))
         }
@@ -80,7 +80,7 @@ import AppKit
     }
 }
 
-@main struct LayaApp: App {
+@main struct AxonApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @State private var store: Store
     @AppStorage("appearance") private var appearance = "system"
@@ -163,7 +163,7 @@ struct SettingsView: View {
                 }
             }
             Section("Local engine") {
-                TextField("Project folder", text: $projectPath, prompt: Text("Select your Laya repository"))
+                TextField("Project folder", text: $projectPath, prompt: Text("Select your Axon repository"))
                 HStack {
                     Button("Choose Folder…") {
                         let panel = NSOpenPanel(); panel.canChooseDirectories = true; panel.canChooseFiles = false
@@ -171,7 +171,7 @@ struct SettingsView: View {
                     }
                     Button("Restart Engine") { store.restartService() }.disabled(store.busy || (store.online && store.service == nil))
                 }
-                Text("The app starts a Python MLX engine automatically and talks to it through localhost on this Mac. Nothing is sent to a cloud service. Engine logs are in ~/Library/Application Support/Laya/engine.log.").font(.caption).foregroundStyle(.secondary)
+                Text("The app starts a Python MLX engine automatically and talks to it through localhost on this Mac. Nothing is sent to a cloud service. Engine logs are in ~/Library/Application Support/Axon/engine.log.").font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -185,8 +185,11 @@ struct SettingsView: View {
 }
 
 extension View {
-    @ViewBuilder func layaGlass() -> some View {
+    @ViewBuilder func axonGlass() -> some View {
         if #available(macOS 26.0, *) { self.glassEffect(.regular, in: .rect(cornerRadius: 22)) }
         else { self.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22)) }
+    }
+    @ViewBuilder func layaGlass() -> some View {
+        self.axonGlass()
     }
 }

@@ -1,5 +1,5 @@
 import XCTest
-@testable import Laya
+@testable import Axon
 
 final class ReplyTests: XCTestCase {
     func testReplyPayloadUsesPredictionAnswersObject() throws {

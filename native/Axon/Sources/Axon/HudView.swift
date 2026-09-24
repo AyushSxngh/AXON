@@ -13,7 +13,7 @@ struct HudView: View {
                 Image(systemName: "waveform.path")
                     .font(.headline)
                     .foregroundStyle(.tint)
-                Text("Laya Quick Triage")
+                Text("Axon Quick Triage")
                     .font(.headline.weight(.semibold))
                 Spacer()
                 Circle()
@@ -22,7 +22,7 @@ struct HudView: View {
                 Text(store.online ? "Online" : "Offline")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                Button("Open Laya") {
+                Button("Open Axon") {
                     openFullApp()
                 }
                 .buttonStyle(.borderedProminent)
@@ -221,7 +221,7 @@ struct HudView: View {
 
     private func openFullApp() {
         NSApp.activate(ignoringOtherApps: true)
-        if let window = NSApp.windows.first(where: { $0.title == "Laya" || $0.identifier?.rawValue == "main" }) {
+        if let window = NSApp.windows.first(where: { $0.title == "Axon" || $0.title == "Laya" || $0.identifier?.rawValue == "main" }) {
             window.makeKeyAndOrderFront(nil)
         }
     }

@@ -1,5 +1,5 @@
 import XCTest
-@testable import Laya
+@testable import Axon
 
 final class AnswerTests: XCTestCase {
     private func decode(_ text: String) throws -> Answer {
