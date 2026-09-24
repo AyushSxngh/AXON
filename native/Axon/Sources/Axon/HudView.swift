@@ -5,9 +5,11 @@ struct HudView: View {
     @Bindable var store: Store
     @State private var text = ""
     @FocusState private var isFocused: Bool
+    @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("accent") private var accent = "blue"
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: AXSpacing.medium) {
             // Header
             HStack {
                 Image(systemName: "waveform.path")
@@ -30,17 +32,17 @@ struct HudView: View {
             }
 
             // Input Area
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: AXSpacing.xSmall) {
                 TextEditor(text: $text)
                     .focused($isFocused)
                     .font(.body)
                     .frame(minHeight: 70, maxHeight: 110)
                     .scrollContentBackground(.hidden)
-                    .padding(8)
-                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+                    .padding(AXSpacing.small)
+                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: AXRadius.small, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(Color.secondary.opacity(0.2), lineWidth: 1)
+                        RoundedRectangle(cornerRadius: AXRadius.small, style: .continuous)
+                            .stroke(AXColor.border, lineWidth: AXSpacing.hairline)
                     )
 
                 HStack {
@@ -95,8 +97,8 @@ struct HudView: View {
                     Spacer()
                 }
                 .foregroundStyle(.red)
-                .padding(8)
-                .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+                .padding(AXSpacing.small)
+                .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: AXRadius.small, style: .continuous))
             }
 
             // Result Card
@@ -104,8 +106,10 @@ struct HudView: View {
                 compactCard(message: message, prediction: pred)
             }
         }
-        .padding(14)
-        .frame(width: 420)
+        .padding(AXSpacing.regular)
+        .frame(width: AXLayout.hudWidth)
+        .preferredColorScheme(appearance == "system" ? nil : appearance == "dark" ? .dark : .light)
+        .tint(axonAccentColor(accent))
         .onAppear {
             isFocused = true
             if !store.hudText.isEmpty {
@@ -120,31 +124,31 @@ struct HudView: View {
     }
 
     private func compactCard(message: Message, prediction: Prediction) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Divider()
-
+        AXCard(radius: AXRadius.small, padding: AXSpacing.compact) {
             HStack {
                 Text("VERDICT")
                     .font(.system(size: 10, weight: .bold))
                     .tracking(1.2)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text("\(Int(prediction.latency_ms)) ms")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.primary.opacity(0.06), in: Capsule())
+                LatencyReadout(milliseconds: prediction.latency_ms)
             }
 
-            // Flow of answers
-            VStack(alignment: .leading, spacing: 6) {
+            Divider()
+
+            // Flow of answers using unified SharedAnswerView
+            VStack(alignment: .leading, spacing: AXSpacing.small) {
                 ForEach(prediction.answers.keys.sorted(), id: \.self) { key in
                     if let answer = prediction.answers[key] {
-                        answerRow(key: key, answer: answer)
+                        SharedAnswerView(name: key, answer: answer, isCompact: true)
+                        if key != prediction.answers.keys.sorted().last {
+                            Divider()
+                        }
                     }
                 }
             }
+
+            Divider()
 
             // Quick actions
             HStack {
@@ -163,42 +167,6 @@ struct HudView: View {
                 .buttonStyle(.borderless)
                 .controlSize(.small)
                 .foregroundStyle(.tint)
-            }
-        }
-        .padding(10)
-        .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    private func answerRow(key: String, answer: Answer) -> some View {
-        HStack {
-            Text(key.replacingOccurrences(of: "_", with: " ").capitalized)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
-            Spacer()
-            if let choice = answer.choice {
-                Text(choice.capitalized)
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(Color.accentColor.opacity(0.15), in: Capsule())
-            } else if let noul = answer.noul {
-                Text(noul > 0.5 ? "Yes" : "No")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(noul > 0.5 ? Color.primary : Color.secondary)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background((noul > 0.5 ? Color.orange : Color.secondary).opacity(0.15), in: Capsule())
-            } else if let score = answer.score {
-                Text(String(format: "%.1f", score))
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(Color.blue.opacity(0.15), in: Capsule())
-            }
-            if let conf = answer.confidence {
-                Text("\(Int(conf * 100))%")
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
             }
         }
     }

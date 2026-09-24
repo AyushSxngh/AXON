@@ -3,10 +3,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT/native/Axon"
 CLANG_MODULE_CACHE_PATH="$ROOT/native/Axon/.build/ModuleCache" swift build -c release --disable-sandbox
+GIT_HASH=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo "dev")
 APP="$ROOT/dist/AXON.app"
-rm -rf "$ROOT/dist/Axon.app" "$ROOT/dist/AXON.app"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 ICONSET="$ROOT/dist/AXON.iconset"
+rm -rf "$APP" "$ROOT/dist/Axon.app" "$ICONSET"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 mkdir -p "$ICONSET"
 swift "$ROOT/scripts/make_icon.swift" "$ROOT/dist/icon-1024.png"
 for size in 16 32 128 256 512; do
@@ -16,16 +17,16 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AXON.icns"
 cp .build/release/AXON "$APP/Contents/MacOS/AXON"
-/usr/bin/python3 - "$ROOT" "$APP" <<'PY'
+/usr/bin/python3 - "$ROOT" "$APP" "$GIT_HASH" <<'PY'
 import plistlib,sys
 from pathlib import Path
-root,app=sys.argv[1:]
+root,app,git_hash=sys.argv[1:]
 info=dict(
     CFBundleName='AXON',
     CFBundleIconFile='AXON',
     CFBundleDisplayName='AXON',
     CFBundleIdentifier='com.axon.mac',
-    CFBundleVersion='1',
+    CFBundleVersion=git_hash,
     CFBundleShortVersionString='0.1.0',
     CFBundleExecutable='AXON',
     CFBundlePackageType='APPL',
@@ -55,4 +56,6 @@ info=dict(
 Path(app,'Contents','Info.plist').write_bytes(plistlib.dumps(info))
 PY
 codesign --force --deep --sign - "$APP"
-echo "Built $APP"
+BUILD_TIME=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+echo "Built $APP at $BUILD_TIME (build $GIT_HASH)"
+

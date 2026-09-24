@@ -92,8 +92,53 @@ final class ViewRenderTests: XCTestCase {
             try png.write(to: URL(fileURLWithPath: "/tmp/axon-render-inspector.png"))
         }
 
+        // 4. HUD View
+        let hudView = HudView(store: store)
+            .padding(14)
+            .frame(width: 420)
+            .environment(\.colorScheme, .dark)
+
+        let rendererHud = ImageRenderer(content: hudView)
+        rendererHud.proposedSize = ProposedViewSize(width: 420, height: 420)
+        if let nsImage = rendererHud.nsImage,
+           let tiff = nsImage.tiffRepresentation,
+           let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: "/tmp/axon-render-hud.png"))
+        }
+
         XCTAssertTrue(FileManager.default.fileExists(atPath: "/tmp/axon-render-empty.png"))
         XCTAssertTrue(FileManager.default.fileExists(atPath: "/tmp/axon-render-result-draft.png"))
         XCTAssertTrue(FileManager.default.fileExists(atPath: "/tmp/axon-render-inspector.png"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: "/tmp/axon-render-hud.png"))
+    }
+
+    func testDesignSystemTokensAndComponents() {
+        // Spacing scale
+        XCTAssertEqual(AXSpacing.hairline, 1)
+        XCTAssertEqual(AXSpacing.small, 8)
+        XCTAssertEqual(AXSpacing.regular, 16)
+        XCTAssertEqual(AXSpacing.large, 24)
+        XCTAssertEqual(AXSpacing.xLarge, 32)
+        XCTAssertEqual(AXSpacing.xxLarge, 48)
+
+        // Continuous corner radii
+        XCTAssertEqual(AXRadius.small, 8)
+        XCTAssertEqual(AXRadius.regular, 16)
+
+        // Layout constants
+        XCTAssertEqual(AXLayout.windowMinWidth, 900)
+        XCTAssertEqual(AXLayout.windowMinHeight, 620)
+        XCTAssertEqual(AXLayout.contentMaxReadingWidth, 780)
+        XCTAssertEqual(AXLayout.hudWidth, 420)
+
+        // Accent colors
+        XCTAssertNotNil(axonAccentColor("teal"))
+        XCTAssertNotNil(axonAccentColor("orange"))
+        XCTAssertNotNil(axonAccentColor("pink"))
+        XCTAssertNotNil(axonAccentColor("graphite"))
+        XCTAssertNotNil(axonAccentColor("blue"))
+        XCTAssertNil(axonAccentColor("system"))
+        XCTAssertNil(axonAccentColor("unknown"))
     }
 }

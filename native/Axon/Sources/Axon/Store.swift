@@ -87,20 +87,11 @@ import AppKit
         guard online, let prediction = message.prediction, isDraftingReply[message.id] != true else { return }
         isDraftingReply[message.id] = true
         draftReplyErrors[message.id] = nil
-        draftReplyPhase[message.id] = replyModelLoaded ? "Drafting…" : "Loading model…"
+        draftReplyPhase[message.id] = "Preparing draft…"
         defer {
             isDraftingReply[message.id] = nil
             draftReplyPhase[message.id] = nil
         }
-        let phaseTask = Task {
-            if !self.replyModelLoaded {
-                try? await Task.sleep(for: .milliseconds(900))
-                if !Task.isCancelled && self.isDraftingReply[message.id] == true {
-                    self.draftReplyPhase[message.id] = "Drafting…"
-                }
-            }
-        }
-        defer { phaseTask.cancel() }
         do {
             try Task.checkCancellation()
             var request = URLRequest(url: endpoint.appending(path: "api/reply/draft"))
@@ -151,7 +142,7 @@ import AppKit
         let renderer = ImageRenderer(content: ResultCard(message: message, includeMessage: true)
             .frame(width: 640)
             .environment(\.colorScheme, .light)
-            .tint(accentColor(UserDefaults.standard.string(forKey: "accent") ?? "blue"))
+            .tint(axonAccentColor(UserDefaults.standard.string(forKey: "accent") ?? "blue"))
             .background(Color(nsColor: .textBackgroundColor)))
         renderer.scale = 2
         guard let image = renderer.cgImage,

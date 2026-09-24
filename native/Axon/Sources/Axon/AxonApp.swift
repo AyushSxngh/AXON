@@ -97,13 +97,13 @@ import AppKit
         WindowGroup {
             Workspace(store: store)
                 .preferredColorScheme(appearance == "system" ? nil : appearance == "dark" ? .dark : .light)
-                .tint(accentColor(accent))
-                .frame(minWidth: 900, minHeight: 620)
+                .tint(axonAccentColor(accent))
+                .frame(minWidth: AXLayout.windowMinWidth, minHeight: AXLayout.windowMinHeight)
                 .task { await store.monitor() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in store.stopService() }
                 .onOpenURL { url in store.handleOpenURL(url) }
         }
-        .defaultSize(width: 1260, height: 820)
+        .defaultSize(width: AXLayout.windowDefaultWidth, height: AXLayout.windowDefaultHeight)
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .newItem) { Button("New Conversation") { store.newConversation() }.keyboardShortcut("n") }
@@ -120,10 +120,6 @@ import AppKit
     }
 }
 
-func accentColor(_ name: String) -> Color {
-    switch name { case "teal": .teal; case "orange": .orange; case "pink": .pink; case "graphite": .gray; default: .blue }
-}
-
 struct SettingsView: View {
     let store: Store
     @AppStorage("appearance") private var appearance = "system"
@@ -135,8 +131,17 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("Appearance") {
-                Picker("Appearance", selection: $appearance) { Text("System").tag("system"); Text("Light").tag("light"); Text("Dark").tag("dark") }
-                Picker("Accent color", selection: $accent) { ForEach(["blue", "teal", "orange", "pink", "graphite"], id: \.self) { Text($0.capitalized).tag($0) } }
+                Picker("Appearance", selection: $appearance) {
+                    Text("System").tag("system")
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
+                }
+                Picker("Accent color", selection: $accent) {
+                    Text("System").tag("system")
+                    ForEach(["blue", "teal", "orange", "pink", "graphite"], id: \.self) {
+                        Text($0.capitalized).tag($0)
+                    }
+                }
             }
             Section("Global Hotkey") {
                 Picker("Shortcut", selection: $hotkeyPreset) {
@@ -174,9 +179,18 @@ struct SettingsView: View {
                 }
                 Text("The app starts a Python MLX engine automatically and talks to it through localhost on this Mac. Nothing is sent to a cloud service. Engine logs are in ~/Library/Application Support/Axon/engine.log.").font(.caption).foregroundStyle(.secondary)
             }
+            Section("About") {
+                LabeledContent("Version") {
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0")
+                }
+                LabeledContent("Build") {
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "dev")
+                        .monospaced()
+                }
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 540, height: 420)
+        .frame(width: 540, height: 460)
         .onAppear {
             if let delegate = NSApp.delegate as? AppDelegate {
                 hotkeyError = delegate.hotkeyError
