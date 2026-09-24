@@ -3,7 +3,16 @@ import AppKit
 
 @MainActor @Observable final class Store {
     var conversations: [Conversation] = []
-    var selection: UUID?
+    var selection: UUID? {
+        didSet {
+            guard selection != oldValue else { return }
+            if oldValue != nil {
+                cleanupEmptyConversations(except: selection)
+            }
+            syncSchema()
+            save()
+        }
+    }
     var presets: [Preset] = []
     var draft = ""
     var busy = false
@@ -41,7 +50,7 @@ import AppKit
     var hudBusy = false
     var hudError: String?
     var onShowHud: (() -> Void)?
-    private let storage: URL = {
+    static let defaultStorage: URL = {
         let appSupport = URL.applicationSupportDirectory
         let axonStorage = appSupport.appending(path: "Axon/conversations.json")
         let legacyStorage = appSupport.appending(path: "Laya/conversations.json")
@@ -51,13 +60,32 @@ import AppKit
         }
         return axonStorage
     }()
+    private let storage: URL
     var current: Conversation? { conversations.first { $0.id == selection } }
     var selectedPreset: Preset? { presets.first { $0.id == current?.preset } }
     var latest: Message? { current?.messages.last }
-    init() {
+    init(storageURL: URL? = nil) {
+        let storeURL = storageURL ?? Self.defaultStorage
+        self.storage = storeURL
         authToken = Self.generateAuthToken()
-        if let data = try? Data(contentsOf: storage), let saved = try? JSONDecoder().decode([Conversation].self, from: data) { conversations = saved }
-        selection = conversations.first?.id
+        if let data = try? Data(contentsOf: storeURL), let saved = try? JSONDecoder().decode([Conversation].self, from: data) {
+            conversations = saved
+        }
+        // Clean up excess empty conversations loaded from previous sessions
+        if conversations.filter({ !$0.messages.isEmpty }).isEmpty {
+            let first = conversations.first ?? Conversation()
+            conversations = [first]
+            selection = first.id
+        } else {
+            let firstHasMessages = conversations.first?.messages.isEmpty == false
+            if !firstHasMessages {
+                let first = conversations.first!
+                conversations = [first] + conversations.dropFirst().filter { !$0.messages.isEmpty }
+            } else {
+                conversations.removeAll { $0.messages.isEmpty }
+            }
+            selection = conversations.first?.id
+        }
         if conversations.isEmpty { newConversation() }
         else { syncSchema() }
     }
@@ -159,7 +187,26 @@ import AppKit
         } catch { failure = "Could not save conversations: \(error.localizedDescription)" }
     }
     func newConversation() {
-        let c = Conversation(); conversations.insert(c, at: 0); selection = c.id; draft = ""; customSchema = false; syncSchema(); save()
+        if let curr = current, curr.messages.isEmpty {
+            draft = ""
+            customSchema = false
+            syncSchema()
+            save()
+            return
+        }
+        cleanupEmptyConversations(except: nil)
+        let c = Conversation()
+        conversations.insert(c, at: 0)
+        selection = c.id
+        draft = ""
+        customSchema = false
+        syncSchema()
+        save()
+    }
+    func cleanupEmptyConversations(except keepId: UUID? = nil) {
+        conversations.removeAll { conv in
+            conv.id != keepId && conv.messages.isEmpty
+        }
     }
     func deleteConversation(_ id: UUID) {
         guard !busy else { return }
@@ -445,6 +492,17 @@ import AppKit
     func openInMainConversation(text: String, prediction: Prediction) {
         var msg = Message(text: text)
         msg.prediction = prediction
+        if let curr = current, curr.messages.isEmpty, let idx = conversations.firstIndex(where: { $0.id == curr.id }) {
+            conversations[idx].title = String(text.prefix(44))
+            conversations[idx].preset = hudPreset
+            conversations[idx].messages = [msg]
+            conversations[idx].customQuestionsJSON = nil
+            customSchema = false
+            syncSchema()
+            save()
+            return
+        }
+        cleanupEmptyConversations(except: nil)
         var conv = Conversation()
         conv.title = String(text.prefix(44))
         conv.preset = hudPreset

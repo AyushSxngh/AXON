@@ -145,12 +145,10 @@ struct Inspector: View {
                             .frame(minHeight: 120, maxHeight: 280)
                             .accessibilityLabel("Editable question schema in JSON")
                     } else {
-                        ScrollView([.horizontal, .vertical]) {
+                        ScrollView(.vertical) {
                             Text(store.schema)
                                 .font(.system(size: 11, design: .monospaced))
                                 .textSelection(.enabled)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .padding(.trailing, AXSpacing.small)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .scrollIndicators(.visible)
@@ -203,11 +201,20 @@ struct Inspector: View {
                         .font(.system(size: 11, design: .monospaced))
                         .textSelection(.enabled)
                         .fixedSize(horizontal: true, vertical: false)
-                        .padding(.trailing, AXSpacing.small)
+                        .padding(.trailing, AXSpacing.large)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .scrollIndicators(.visible)
                 .frame(maxHeight: 380)
+                .overlay(alignment: .trailing) {
+                    LinearGradient(
+                        colors: [AXColor.card.opacity(0), AXColor.card],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: 24)
+                    .allowsHitTesting(false)
+                }
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)

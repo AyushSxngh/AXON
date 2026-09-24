@@ -54,13 +54,24 @@ struct Answer: Codable {
         return confidence
     }
     var displayedOutcomeProbability: Double? {
-        guard let noul else { return nil }
-        return max(noul, 1 - noul)
+        if let noul { return max(noul, 1 - noul) }
+        if let choice {
+            if let prob = displayedProbabilities[choice] ?? probabilities?[choice] ?? probabilities?[choice.lowercased()] {
+                return prob
+            }
+            return confidence
+        }
+        return nil
     }
     var displayedOutcomeLabel: String? {
-        guard let noul else { return nil }
-        if noul == 0.5 { return "Probability of either outcome" }
-        return noul > 0.5 ? "Probability of Yes" : "Probability of No"
+        if let noul {
+            if noul == 0.5 { return "Probability of either outcome" }
+            return noul > 0.5 ? "Probability of Yes" : "Probability of No"
+        }
+        if let choice {
+            return "Probability of \(choice.replacingOccurrences(of: "_", with: " ").capitalized)"
+        }
+        return nil
     }
     var confidenceLabel: String { noul == nil ? "Distribution certainty" : "Outcome confidence" }
     var confidenceExplanation: String {

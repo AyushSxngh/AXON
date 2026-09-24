@@ -59,14 +59,21 @@ enum AXLayout {
 
 // MARK: - Semantic Color Helpers
 enum AXColor {
+    /// When true, cards in dark mode resolve to an elevated lighter surface (#282828) than canvas (#1E1E1E).
+    /// Default is false, matching the current look (standard system controlBackgroundColor #1E1E1E).
+    /// To flip to the elevated look, change this constant to true.
+    static let elevateCardsInDarkMode: Bool = false
+
     /// Window canvas background fill. Default: NSColor.windowBackgroundColor.
     static let canvas = Color(nsColor: .windowBackgroundColor)
 
     /// Card container fill. Default: NSColor.controlBackgroundColor.
-    ///
-    /// To flip to "cards lighter than canvas" in dark mode, change this line to:
-    /// `static let card = Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .controlColor : .controlBackgroundColor })`
-    static let card = Color(nsColor: .controlBackgroundColor)
+    static let card = Color(nsColor: NSColor(name: nil) { appearance in
+        if elevateCardsInDarkMode && appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
+            return NSColor(srgbRed: 40/255.0, green: 40/255.0, blue: 40/255.0, alpha: 1.0)
+        }
+        return .controlBackgroundColor
+    })
 
     /// Backwards-compatibility alias for card fill
     static let cardBackground = card
@@ -409,6 +416,28 @@ struct SharedAnswerView: View {
                                 label: key,
                                 barId: "\(name)-\(key)"
                             )
+                        }
+
+                        // Secondary detail: entropy-based certainty for choice answers
+                        if let confidence = answer.confidence, answer.choice != nil {
+                            Divider()
+                            VStack(alignment: .leading, spacing: AXSpacing.xxSmall) {
+                                HStack {
+                                    Text("Distribution certainty")
+                                    Spacer()
+                                    Text(confidence, format: .percent.precision(.fractionLength(1)))
+                                        .monospacedDigit()
+                                }
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+
+                                ConfidenceBar(
+                                    value: confidence,
+                                    label: "Distribution certainty",
+                                    barId: "\(name)-certainty"
+                                )
+                            }
+                            .help("One minus normalized entropy. This measures how concentrated the distribution is, not the probability that the result is correct.")
                         }
                     }
                     .padding(.top, AXSpacing.xxSmall)

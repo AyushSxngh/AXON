@@ -174,11 +174,28 @@ final class ViewRenderTests: XCTestCase {
     func testSurfaceTokens() {
         // AXColor canvas and card are defined
         XCTAssertEqual(AXColor.card, AXColor.cardBackground)
+
+        let aqua = NSAppearance(named: .aqua)!
+        let darkAqua = NSAppearance(named: .darkAqua)!
+
+        for app in [aqua, darkAqua] {
+            app.performAsCurrentDrawingAppearance {
+                let canvasNS = NSColor.windowBackgroundColor.usingColorSpace(.sRGB) ?? NSColor.windowBackgroundColor
+                let cardNS = NSColor.controlBackgroundColor.usingColorSpace(.sRGB) ?? NSColor.controlBackgroundColor
+
+                let canvasHex = String(format: "#%02X%02X%02X", Int(round(canvasNS.redComponent * 255)), Int(round(canvasNS.greenComponent * 255)), Int(round(canvasNS.blueComponent * 255)))
+                let cardHex = String(format: "#%02X%02X%02X", Int(round(cardNS.redComponent * 255)), Int(round(cardNS.greenComponent * 255)), Int(round(cardNS.blueComponent * 255)))
+
+                print("SURFACE_MEASURE [\(app.name.rawValue)] canvas: r=\(canvasNS.redComponent) g=\(canvasNS.greenComponent) b=\(canvasNS.blueComponent) a=\(canvasNS.alphaComponent) (\(canvasHex))")
+                print("SURFACE_MEASURE [\(app.name.rawValue)] card:   r=\(cardNS.redComponent) g=\(cardNS.greenComponent) b=\(cardNS.blueComponent) a=\(cardNS.alphaComponent) (\(cardHex))")
+            }
+        }
     }
 
     @MainActor
     func testEmptyStateExampleSelectionFillsComposerWithoutSending() {
-        let store = Store()
+        let tempStorage = FileManager.default.temporaryDirectory.appending(path: "test_\(UUID().uuidString).json")
+        let store = Store(storageURL: tempStorage)
         store.newConversation()
         XCTAssertTrue(store.current?.messages.isEmpty ?? true)
         XCTAssertEqual(store.draft, "")
@@ -201,5 +218,127 @@ final class ViewRenderTests: XCTestCase {
         // Crucial: verify that selecting the example DID NOT send automatically
         XCTAssertTrue(store.current?.messages.isEmpty ?? true)
         XCTAssertFalse(store.busy)
+    }
+
+    @MainActor
+    func testConversationSidebarReuseAndCleanup() {
+        let tempStorage = FileManager.default.temporaryDirectory.appending(path: "test_\(UUID().uuidString).json")
+        let store = Store(storageURL: tempStorage)
+        // Starts with at least 1 empty conversation
+        XCTAssertEqual(store.conversations.count, 1)
+        let initialId = store.selection
+        XCTAssertNotNil(initialId)
+        XCTAssertTrue(store.current?.messages.isEmpty ?? false)
+
+        // 1. newConversation() on empty current conversation must REUSE it, not create a new one
+        store.newConversation()
+        XCTAssertEqual(store.conversations.count, 1)
+        XCTAssertEqual(store.selection, initialId)
+
+        // 2. Add a message to the current conversation so it is no longer empty
+        var msg1 = Message(text: "Hello world")
+        msg1.prediction = Prediction(answers: [:], latency_ms: 10, usage: [:])
+        store.conversations[0].messages.append(msg1)
+        XCTAssertFalse(store.current?.messages.isEmpty ?? true)
+
+        // 3. newConversation() on non-empty conversation must create a new conversation
+        store.newConversation()
+        XCTAssertEqual(store.conversations.count, 2)
+        let secondId = store.selection
+        XCTAssertNotEqual(secondId, initialId)
+        XCTAssertTrue(store.current?.messages.isEmpty ?? false)
+
+        // 4. Switching away from the empty second conversation back to initialId must delete secondId
+        store.selection = initialId
+        XCTAssertEqual(store.conversations.count, 1)
+        XCTAssertEqual(store.selection, initialId)
+        XCTAssertFalse(store.conversations.contains(where: { $0.id == secondId }))
+
+        // 5. Verify that conversations with messages are NEVER deleted on switch
+        store.newConversation() // Creates a second conversation
+        XCTAssertEqual(store.conversations.count, 2)
+        let conv2Id = store.selection!
+        var msg2 = Message(text: "Second message")
+        msg2.prediction = Prediction(answers: [:], latency_ms: 12, usage: [:])
+        if let idx = store.conversations.firstIndex(where: { $0.id == conv2Id }) {
+            store.conversations[idx].messages.append(msg2)
+        }
+        // Both conversations now have messages. Switching between them must NOT delete either!
+        store.selection = initialId
+        XCTAssertEqual(store.conversations.count, 2)
+        store.selection = conv2Id
+        XCTAssertEqual(store.conversations.count, 2)
+
+        // 6. openInMainConversation reuses empty conversation if current is empty
+        store.newConversation() // Creates a new empty conversation
+        XCTAssertEqual(store.conversations.count, 3)
+        let emptyId = store.selection!
+        let pred = Prediction(answers: [:], latency_ms: 15, usage: [:])
+        store.openInMainConversation(text: "Triage query", prediction: pred)
+        // Reused empty conversation: total count is still 3!
+        XCTAssertEqual(store.conversations.count, 3)
+        XCTAssertEqual(store.selection, emptyId)
+        XCTAssertEqual(store.current?.messages.first?.text, "Triage query")
+    }
+
+    @MainActor
+    func testHudVerdictHeightSizingWithOneTwoEightAnswers() {
+        let store = Store()
+        store.online = true
+
+        func makePrediction(count: Int) -> Prediction {
+            var answers: [String: Answer] = [:]
+            for i in 0..<count {
+                let json = """
+                {"type":"choice","choice":"choice_\(i)","confidence":0.8,"probabilities":{"choice_\(i)":0.8,"other":0.2}}
+                """
+                if let ans = try? JSONDecoder().decode(Answer.self, from: Data(json.utf8)) {
+                    answers["question_\(i)"] = ans
+                }
+            }
+            return Prediction(answers: answers, latency_ms: 25.0, usage: [:])
+        }
+
+        // Test 1 answer
+        var msg1 = Message(text: "Single question")
+        msg1.prediction = makePrediction(count: 1)
+        store.hudMessage = msg1
+        let hud1 = HudView(store: store)
+        let vc1 = NSHostingController(rootView: hud1)
+        let win1 = NSWindow(contentViewController: vc1)
+        win1.display()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        let size1 = vc1.view.fittingSize
+
+        // Test 2 answers
+        var msg2 = Message(text: "Two questions")
+        msg2.prediction = makePrediction(count: 2)
+        store.hudMessage = msg2
+        let hud2 = HudView(store: store)
+        let vc2 = NSHostingController(rootView: hud2)
+        let win2 = NSWindow(contentViewController: vc2)
+        win2.display()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        let size2 = vc2.view.fittingSize
+
+        // Test 8 answers
+        var msg8 = Message(text: "Eight questions")
+        msg8.prediction = makePrediction(count: 8)
+        store.hudMessage = msg8
+        let hud8 = HudView(store: store)
+        let vc8 = NSHostingController(rootView: hud8)
+        let win8 = NSWindow(contentViewController: vc8)
+        win8.display()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        let size8 = vc8.view.fittingSize
+
+        print("VERIFY HUD SIZING: 1 answer=\(size1.height) pt, 2 answers=\(size2.height) pt, 8 answers=\(size8.height) pt")
+
+        // 1 answer height is strictly less than 2 answers height
+        XCTAssertLessThan(size1.height, size2.height)
+        // 2 answers height is compact (not bloated to 8-answers height or leaving 140px gap)
+        XCTAssertLessThan(size2.height, size8.height)
+        // Height for 8 answers is bounded (under 600 pt)
+        XCTAssertLessThanOrEqual(size8.height, 600)
     }
 }

@@ -50,4 +50,21 @@ final class AnswerTests: XCTestCase {
         XCTAssertEqual(answer.legend?["10"]?.displayText, #"["Critical","Outage"]"#)
         XCTAssertEqual(answer.confidenceLabel, "Distribution certainty")
     }
+
+    func testChoiceAnswerOutcomeProbabilityAndLabel() throws {
+        let answer = try decode(#"{"type":"choice","choice":"billing","confidence":0.35,"probabilities":{"billing":0.88,"sales":0.10,"support":0.02}}"#)
+        XCTAssertEqual(answer.value, "Billing")
+        XCTAssertEqual(answer.displayedOutcomeProbability, 0.88)
+        XCTAssertEqual(answer.displayedOutcomeLabel, "Probability of Billing")
+        XCTAssertEqual(answer.confidence, 0.35)
+        XCTAssertEqual(answer.confidenceLabel, "Distribution certainty")
+    }
+
+    func testChoiceAnswerWithoutProbabilitiesFallsBackToConfidence() throws {
+        let answer = try decode(#"{"type":"choice","choice":"sales_inquiry","confidence":0.92}"#)
+        XCTAssertEqual(answer.value, "Sales Inquiry")
+        XCTAssertEqual(answer.displayedOutcomeProbability, 0.92)
+        XCTAssertEqual(answer.displayedOutcomeLabel, "Probability of Sales Inquiry")
+        XCTAssertEqual(answer.confidence, 0.92)
+    }
 }

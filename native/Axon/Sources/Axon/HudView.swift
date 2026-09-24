@@ -4,6 +4,7 @@ import AppKit
 struct HudView: View {
     @Bindable var store: Store
     @State private var text = ""
+    @State private var answersContentHeight: CGFloat = 0
     @FocusState private var isFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openWindow) private var openWindow
@@ -27,12 +28,6 @@ struct HudView: View {
                 Text(store.online ? "Online" : "Offline")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                Button("Open AXON") {
-                    openFullApp()
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .accessibilityLabel("Open full AXON window")
             }
 
             // Input Area
@@ -158,7 +153,7 @@ struct HudView: View {
 
             Divider()
 
-            // Flow of answers inside a bounded ScrollView for growing results
+            // Flow of answers inside a bounded ScrollView sized to its content up to max 220 pt
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: AXSpacing.small) {
                     ForEach(prediction.answers.keys.sorted(), id: \.self) { key in
@@ -170,8 +165,16 @@ struct HudView: View {
                         }
                     }
                 }
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: HudContentHeightKey.self, value: proxy.size.height)
+                    }
+                )
             }
-            .frame(maxHeight: 200)
+            .onPreferenceChange(HudContentHeightKey.self) { height in
+                answersContentHeight = height
+            }
+            .frame(height: answersContentHeight > 0 ? min(answersContentHeight, 220) : nil)
 
             Divider()
 
@@ -233,3 +236,11 @@ struct HudView: View {
         }
     }
 }
+
+private struct HudContentHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+

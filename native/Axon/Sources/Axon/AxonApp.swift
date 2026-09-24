@@ -19,7 +19,6 @@ import AppKit
         }
 
         popover = NSPopover()
-        popover.contentSize = NSSize(width: AXLayout.hudWidth, height: AXLayout.hudMaxHeight)
         popover.behavior = .transient
         popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if let store = self.store {
