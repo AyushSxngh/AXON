@@ -19,14 +19,25 @@ import AppKit
         }
 
         popover = NSPopover()
-        popover.contentSize = NSSize(width: 420, height: 380)
+        popover.contentSize = NSSize(width: AXLayout.hudWidth, height: AXLayout.hudMaxHeight)
         popover.behavior = .transient
-        popover.animates = true
+        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         if let store = self.store {
             popover.contentViewController = NSHostingController(rootView: HudView(store: store))
         }
 
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(accessibilityDisplayOptionsDidChange),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil
+        )
+
         setupHotkey()
+    }
+
+    @objc private func accessibilityDisplayOptionsDidChange() {
+        popover?.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
     func setup(with store: Store) {
@@ -94,7 +105,7 @@ import AppKit
     }
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: "main") {
             Workspace(store: store)
                 .preferredColorScheme(appearance == "system" ? nil : appearance == "dark" ? .dark : .light)
                 .tint(axonAccentColor(accent))

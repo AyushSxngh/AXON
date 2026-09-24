@@ -59,9 +59,51 @@ enum AXLayout {
 
 // MARK: - Semantic Color Helpers
 enum AXColor {
+    /// Window canvas background fill. Default: NSColor.windowBackgroundColor.
+    static let canvas = Color(nsColor: .windowBackgroundColor)
+
+    /// Card container fill. Default: NSColor.controlBackgroundColor.
+    ///
+    /// To flip to "cards lighter than canvas" in dark mode, change this line to:
+    /// `static let card = Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .controlColor : .controlBackgroundColor })`
+    static let card = Color(nsColor: .controlBackgroundColor)
+
+    /// Backwards-compatibility alias for card fill
+    static let cardBackground = card
+
     static let border = Color(nsColor: .separatorColor).opacity(0.25)
     static let subtleSurface = Color.primary.opacity(0.03)
-    static let cardBackground = Color(nsColor: .controlBackgroundColor)
+}
+
+// MARK: - Motion Tokens
+enum AXMotion {
+    /// 150 ms ease-out for quick state shifts (e.g. icon flips, badge changes)
+    static let quickDuration: Double = 0.15
+    /// 220 ms ease-in-out for standard UI transitions (e.g. card arrival, panel disclosures)
+    static let standardDuration: Double = 0.22
+    /// 260 ms gentle spring for natural state changes without bouncy overshoot
+    static let gentleSpringDuration: Double = 0.26
+    /// 100 ms opacity fade fallback when Reduce Motion is enabled
+    static let fadeDuration: Double = 0.10
+
+    static let quick: Animation = .easeOut(duration: quickDuration)
+    static let standard: Animation = .easeInOut(duration: standardDuration)
+    static let gentleSpring: Animation = .spring(response: gentleSpringDuration, dampingFraction: 0.82)
+    static let fade: Animation = .easeOut(duration: fadeDuration)
+
+    /// Resolves the requested animation according to accessibilityReduceMotion.
+    /// When reduceMotion is true, returns a short 100 ms fade or nil.
+    static func resolved(_ animation: Animation?, reduceMotion: Bool) -> Animation? {
+        guard let animation else { return nil }
+        return reduceMotion ? fade : animation
+    }
+}
+
+extension View {
+    /// Applies an animation that automatically falls back to a 100 ms fade when Reduce Motion is enabled.
+    func axAnimation<V: Equatable>(_ animation: Animation?, value: V, reduceMotion: Bool) -> some View {
+        self.animation(AXMotion.resolved(animation, reduceMotion: reduceMotion), value: value)
+    }
 }
 
 // MARK: - Accent Color Helper
@@ -92,7 +134,7 @@ struct AXCard<Content: View>: View {
             content()
         }
         .padding(padding)
-        .background(AXColor.cardBackground, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .background(AXColor.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .strokeBorder(AXColor.border, lineWidth: AXSpacing.hairline)
@@ -109,7 +151,10 @@ struct MetricRow: View {
         HStack {
             Text(label).foregroundStyle(.secondary)
             Spacer()
-            Text(value).monospacedDigit().foregroundStyle(.primary)
+            Text(value)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .foregroundStyle(.primary)
         }
         .font(.caption)
     }
@@ -127,6 +172,14 @@ func pluralized(_ count: Int, _ singular: String, _ plural: String? = nil) -> St
 struct ConfidenceBar: View {
     let value: Double
     var label: String = "Confidence"
+    var barId: String? = nil
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var animatedValue: Double = 0
+    @State private var hasAppeared: Bool = false
+
+    // Track bars that have already animated across scrolls or re-renders
+    private static var seenBars = Set<String>()
 
     var body: some View {
         GeometryReader { geo in
@@ -136,10 +189,38 @@ struct ConfidenceBar: View {
                     .frame(height: 4)
                 Capsule()
                     .fill(Color.accentColor.opacity(0.72))
-                    .frame(width: max(0, min(geo.size.width, geo.size.width * CGFloat(max(0, min(1, value))))), height: 4)
+                    .frame(width: max(0, min(geo.size.width, geo.size.width * CGFloat(max(0, min(1, animatedValue))))), height: 4)
             }
         }
         .frame(height: 4)
+        .onAppear {
+            let key = barId ?? label
+            let alreadySeen = ConfidenceBar.seenBars.contains(key)
+            if reduceMotion || alreadySeen {
+                animatedValue = max(0, min(1, value))
+                hasAppeared = true
+                ConfidenceBar.seenBars.insert(key)
+            } else if !hasAppeared {
+                hasAppeared = true
+                ConfidenceBar.seenBars.insert(key)
+                withAnimation(AXMotion.standard) {
+                    animatedValue = max(0, min(1, value))
+                }
+            } else {
+                animatedValue = max(0, min(1, value))
+            }
+        }
+        .onChange(of: value) { _, newValue in
+            if hasAppeared {
+                if reduceMotion {
+                    animatedValue = max(0, min(1, newValue))
+                } else {
+                    withAnimation(AXMotion.quick) {
+                        animatedValue = max(0, min(1, newValue))
+                    }
+                }
+            }
+        }
         .accessibilityLabel(label)
         .accessibilityValue(value.formatted(.percent.precision(.fractionLength(1))))
     }
@@ -157,6 +238,7 @@ struct StatusPill: View {
             .padding(.vertical, AXSpacing.xxSmall)
             .background(tint.opacity(0.12), in: Capsule())
             .foregroundStyle(tint)
+            .accessibilityLabel(text)
     }
 }
 
@@ -168,9 +250,56 @@ struct LatencyReadout: View {
         Text("\(milliseconds, specifier: "%.1f") ms")
             .font(.caption2)
             .monospacedDigit()
+            .contentTransition(.numericText(value: milliseconds))
             .foregroundStyle(.secondary)
             .help("Server processing time, including queue wait.")
             .accessibilityLabel("Latency \(String(format: "%.1f", milliseconds)) milliseconds")
+    }
+}
+
+// MARK: - AXCopyButton (With Reverting Confirmation Feedback)
+struct AXCopyButton: View {
+    let textToCopy: String
+    var label: String = "Copy"
+    var systemImage: String = "doc.on.doc"
+    var isBordered: Bool = true
+    var onCopy: (() -> Void)? = nil
+
+    @State private var copied: Bool = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            if isBordered {
+                buttonBody.buttonStyle(.bordered)
+            } else {
+                buttonBody.buttonStyle(.borderless)
+            }
+        }
+        .controlSize(.small)
+        .help(copied ? "Copied to clipboard" : "Copy to clipboard")
+        .accessibilityLabel(copied ? "Copied to clipboard" : "Copy \(label)")
+    }
+
+    private var buttonBody: some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(textToCopy, forType: .string)
+            onCopy?()
+            withAnimation(AXMotion.resolved(AXMotion.quick, reduceMotion: reduceMotion)) {
+                copied = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                withAnimation(AXMotion.resolved(AXMotion.quick, reduceMotion: reduceMotion)) {
+                    copied = false
+                }
+            }
+        } label: {
+            HStack(spacing: AXSpacing.xxSmall) {
+                Image(systemName: copied ? "checkmark" : systemImage)
+                Text(copied ? "Copied" : label)
+            }
+        }
     }
 }
 
@@ -179,6 +308,32 @@ struct SharedAnswerView: View {
     let name: String
     let answer: Answer
     var isCompact: Bool = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var formattedVoiceOverDescription: String {
+        let title = name.replacingOccurrences(of: "_", with: " ").capitalized
+        if let choice = answer.choice {
+            let prob = answer.displayedOutcomeProbability ?? answer.confidence
+            if let prob {
+                return "\(title): \(choice.capitalized), \(String(format: "%.1f", prob * 100)) percent probability"
+            }
+            return "\(title): \(choice.capitalized)"
+        } else if answer.noul != nil {
+            let prob = answer.displayedOutcomeProbability ?? answer.noul
+            if let prob {
+                return "\(title): \(answer.value), \(String(format: "%.1f", prob * 100)) percent probability"
+            }
+            return "\(title): \(answer.value)"
+        } else if let score = answer.score {
+            let prob = answer.displayedOutcomeProbability ?? answer.confidence
+            if let prob {
+                return "\(title): \(String(format: "%.2f", score)), \(String(format: "%.1f", prob * 100)) percent probability"
+            }
+            return "\(title): \(String(format: "%.2f", score))"
+        } else {
+            return "\(title): \(answer.value)"
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AXSpacing.small) {
@@ -204,6 +359,8 @@ struct SharedAnswerView: View {
                         .monospacedDigit()
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(formattedVoiceOverDescription)
 
             if let prob = answer.displayedOutcomeProbability, let label = answer.displayedOutcomeLabel {
                 VStack(alignment: .leading, spacing: AXSpacing.xxSmall) {
@@ -216,7 +373,7 @@ struct SharedAnswerView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
 
-                    ConfidenceBar(value: prob, label: label)
+                    ConfidenceBar(value: prob, label: label, barId: "\(name)-\(label)")
                 }
                 .help("Probability of the displayed outcome (\(answer.value)). Full distribution in disclosure below.")
             } else if let confidence = answer.displayedConfidence {
@@ -230,7 +387,7 @@ struct SharedAnswerView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
 
-                    ConfidenceBar(value: confidence, label: answer.confidenceLabel)
+                    ConfidenceBar(value: confidence, label: answer.confidenceLabel, barId: "\(name)-\(answer.confidenceLabel)")
                 }
                 .help(answer.confidenceExplanation)
             }
@@ -249,14 +406,17 @@ struct SharedAnswerView: View {
                             .font(.caption2)
                             ConfidenceBar(
                                 value: answer.displayedProbabilities[key] ?? 0,
-                                label: key
+                                label: key,
+                                barId: "\(name)-\(key)"
                             )
                         }
                     }
                     .padding(.top, AXSpacing.xxSmall)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+                .axAnimation(AXMotion.standard, value: answer.probabilityKeys.count, reduceMotion: reduceMotion)
             }
         }
     }

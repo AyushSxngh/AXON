@@ -105,16 +105,17 @@ struct Workspace: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(AXColor.canvas)
+            .background(MainWindowAccessor())
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 composer
-                    .background(Color(nsColor: .windowBackgroundColor).opacity(0.96))
+                    .background(AXColor.canvas.opacity(0.96))
             }
             .navigationTitle(store.selectedPreset != nil ? "AXON — \(store.selectedPreset!.title)" : "AXON")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
-                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) {
+                        withAnimation(AXMotion.resolved(AXMotion.standard, reduceMotion: reduceMotion)) {
                             showInspector.toggle()
                             store.showInspector = showInspector
                         }
@@ -226,6 +227,10 @@ struct Workspace: View {
 
                             if message.prediction != nil {
                                 ResultCard(message: message, store: store)
+                                    .transition(.asymmetric(
+                                        insertion: .opacity.combined(with: .offset(y: 8)),
+                                        removal: .opacity
+                                    ))
                             } else if let error = message.error {
                                 Label(error, systemImage: "exclamationmark.triangle")
                                     .foregroundStyle(.orange)
@@ -238,6 +243,7 @@ struct Workspace: View {
                                         .font(.callout)
                                 }
                                 .padding(AXSpacing.regular)
+                                .transition(.opacity)
                             } else {
                                 Text("Request interrupted. Send the message again.")
                                     .foregroundStyle(.secondary)
@@ -254,12 +260,12 @@ struct Workspace: View {
                 .frame(maxWidth: .infinity)
             }
             .onChange(of: store.current?.messages.count) { _, _ in
-                withAnimation(reduceMotion ? nil : .smooth) {
+                withAnimation(AXMotion.resolved(.smooth(duration: 0.25), reduceMotion: reduceMotion)) {
                     proxy.scrollTo("bottom", anchor: .bottom)
                 }
             }
             .onChange(of: store.busy) { _, _ in
-                withAnimation(reduceMotion ? nil : .smooth) {
+                withAnimation(AXMotion.resolved(.smooth(duration: 0.25), reduceMotion: reduceMotion)) {
                     proxy.scrollTo("bottom", anchor: .bottom)
                 }
             }
@@ -310,7 +316,7 @@ struct Workspace: View {
                 }
             }
             .padding(AXSpacing.regular)
-            .background(AXColor.cardBackground, in: RoundedRectangle(cornerRadius: AXRadius.medium, style: .continuous))
+            .background(AXColor.card, in: RoundedRectangle(cornerRadius: AXRadius.medium, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: AXRadius.medium, style: .continuous)
                     .strokeBorder(
@@ -333,6 +339,7 @@ struct Workspace: View {
 
 private struct EngineControl: View {
     let store: Store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var starting: Bool { !store.online && store.service?.isRunning == true }
 
     var body: some View {
@@ -341,6 +348,8 @@ private struct EngineControl: View {
                 Circle()
                     .fill(store.online ? Color.green : starting ? Color.orange : Color.secondary)
                     .frame(width: 7, height: 7)
+                    .axAnimation(AXMotion.quick, value: store.online, reduceMotion: reduceMotion)
+                    .axAnimation(AXMotion.quick, value: starting, reduceMotion: reduceMotion)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.online ? "Engine ready" : starting ? "Starting engine…" : "Engine offline")
                         .font(.caption.weight(.semibold))
@@ -405,6 +414,8 @@ struct ResultCard: View {
     let message: Message
     var store: Store? = nil
     var includeMessage = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var exportFeedback: String? = nil
 
     var body: some View {
         if let result = message.prediction {
@@ -470,20 +481,40 @@ struct ResultCard: View {
                 Menu {
                     Button("Copy Markdown Summary", systemImage: "text.alignleft") {
                         store.copyMarkdownSummary(for: message)
+                        showFeedback("Summary copied")
                     }
                     Button("Copy JSON", systemImage: "curlybraces") {
                         store.copyJSON(for: message)
+                        showFeedback("JSON copied")
                     }
                     Button("Copy Card Image", systemImage: "photo") {
                         store.copyCardImage(for: message)
+                        showFeedback("Image copied")
                     }
                 } label: {
-                    Image(systemName: "square.and.arrow.up")
+                    HStack(spacing: AXSpacing.xxSmall) {
+                        Image(systemName: exportFeedback != nil ? "checkmark" : "square.and.arrow.up")
+                        if let feedback = exportFeedback {
+                            Text(feedback)
+                                .font(.caption2)
+                        }
+                    }
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .accessibilityLabel("Export result")
+                .accessibilityLabel(exportFeedback ?? "Export result")
                 .help("Export this message’s result")
+            }
+        }
+    }
+
+    private func showFeedback(_ text: String) {
+        withAnimation(AXMotion.resolved(AXMotion.quick, reduceMotion: reduceMotion)) {
+            exportFeedback = text
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+            withAnimation(AXMotion.resolved(AXMotion.quick, reduceMotion: reduceMotion)) {
+                exportFeedback = nil
             }
         }
     }
@@ -493,6 +524,7 @@ private struct DraftReplyPanel: View {
     let message: Message
     @Bindable var store: Store
     @State private var confirmInsert = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var loading: Bool { store.isDraftingReply[message.id] == true }
     private var hasContent: Bool {
@@ -576,14 +608,9 @@ private struct DraftReplyPanel: View {
                             .fixedSize(horizontal: false, vertical: true)
 
                         HStack(spacing: AXSpacing.small) {
-                            Button {
+                            AXCopyButton(textToCopy: text, label: "Copy", isBordered: true) {
                                 store.copyDraftReply(for: message.id)
-                            } label: {
-                                Label("Copy", systemImage: "doc.on.doc")
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .accessibilityLabel("Copy draft reply")
 
                             Button {
                                 if store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -603,11 +630,28 @@ private struct DraftReplyPanel: View {
                     .padding(.top, AXSpacing.xxSmall)
                 }
             }
+            .transition(.opacity.combined(with: .move(edge: .top)))
             .confirmationDialog("Replace the text in your composer?", isPresented: $confirmInsert) {
                 Button("Replace Composer Text") {
                     store.draft = store.draftReplyText[message.id] ?? store.draft
                 }
             }
+        }
+    }
+}
+
+// MARK: - Stable Window Accessor
+struct MainWindowAccessor: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            view.window?.identifier = NSUserInterfaceItemIdentifier("mainWindow")
+        }
+        return view
+    }
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            nsView.window?.identifier = NSUserInterfaceItemIdentifier("mainWindow")
         }
     }
 }

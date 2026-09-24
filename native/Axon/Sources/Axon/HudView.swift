@@ -5,13 +5,15 @@ struct HudView: View {
     @Bindable var store: Store
     @State private var text = ""
     @FocusState private var isFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openWindow) private var openWindow
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("accent") private var accent = "blue"
 
     var body: some View {
         VStack(spacing: AXSpacing.medium) {
-            // Header
-            HStack {
+            // Header row
+            HStack(spacing: AXSpacing.small) {
                 Image(systemName: "waveform.path")
                     .font(.headline)
                     .foregroundStyle(.tint)
@@ -21,6 +23,7 @@ struct HudView: View {
                 Circle()
                     .fill(store.online ? Color.green : Color.red)
                     .frame(width: 8, height: 8)
+                    .axAnimation(AXMotion.quick, value: store.online, reduceMotion: reduceMotion)
                 Text(store.online ? "Online" : "Offline")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -29,21 +32,26 @@ struct HudView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
+                .accessibilityLabel("Open full AXON window")
             }
 
             // Input Area
             VStack(alignment: .leading, spacing: AXSpacing.xSmall) {
-                TextEditor(text: $text)
+                TextField("Write or paste a message to triage…", text: $text, axis: .vertical)
                     .focused($isFocused)
+                    .textFieldStyle(.plain)
+                    .lineLimit(3...6)
                     .font(.body)
-                    .frame(minHeight: 70, maxHeight: 110)
-                    .scrollContentBackground(.hidden)
                     .padding(AXSpacing.small)
-                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: AXRadius.small, style: .continuous))
+                    .background(AXColor.card, in: RoundedRectangle(cornerRadius: AXRadius.small, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: AXRadius.small, style: .continuous)
-                            .stroke(AXColor.border, lineWidth: AXSpacing.hairline)
+                            .stroke(
+                                isFocused ? Color.accentColor.opacity(0.40) : AXColor.border,
+                                lineWidth: AXSpacing.hairline
+                            )
                     )
+                    .accessibilityLabel("Message to triage")
 
                 HStack {
                     Button(action: pasteFromClipboard) {
@@ -51,6 +59,8 @@ struct HudView: View {
                     }
                     .buttonStyle(.borderless)
                     .controlSize(.small)
+                    .help("Paste from clipboard and analyze")
+                    .accessibilityLabel("Paste from clipboard")
 
                     if !text.isEmpty {
                         Button("Clear") {
@@ -61,11 +71,12 @@ struct HudView: View {
                         .buttonStyle(.borderless)
                         .controlSize(.small)
                         .foregroundStyle(.secondary)
+                        .accessibilityLabel("Clear text")
                     }
 
                     Spacer()
 
-                    Picker("", selection: $store.hudPreset) {
+                    Picker("Workflow Preset", selection: $store.hudPreset) {
                         ForEach(store.presets) { preset in
                             Text(preset.title).tag(preset.id)
                         }
@@ -73,10 +84,14 @@ struct HudView: View {
                     .labelsHidden()
                     .controlSize(.small)
                     .frame(maxWidth: 140)
+                    .accessibilityLabel("Workflow preset")
 
                     Button(action: runTriage) {
                         if store.hudBusy {
-                            ProgressView().controlSize(.small)
+                            HStack(spacing: AXSpacing.xxSmall) {
+                                ProgressView().controlSize(.small)
+                                Text("Analyzing…")
+                            }
                         } else {
                             Text("Triage")
                         }
@@ -85,12 +100,13 @@ struct HudView: View {
                     .controlSize(.small)
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(store.hudBusy || !store.online || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityLabel("Run triage (Command-Return)")
                 }
             }
 
             // Error display
             if let error = store.hudError {
-                HStack {
+                HStack(spacing: AXSpacing.small) {
                     Image(systemName: "exclamationmark.triangle.fill")
                     Text(error)
                         .font(.caption)
@@ -99,15 +115,21 @@ struct HudView: View {
                 .foregroundStyle(.red)
                 .padding(AXSpacing.small)
                 .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: AXRadius.small, style: .continuous))
+                .transition(.opacity)
             }
 
             // Result Card
             if let message = store.hudMessage, let pred = message.prediction {
                 compactCard(message: message, prediction: pred)
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .offset(y: 6)),
+                        removal: .opacity
+                    ))
             }
         }
         .padding(AXSpacing.regular)
         .frame(width: AXLayout.hudWidth)
+        .background(AXColor.canvas)
         .preferredColorScheme(appearance == "system" ? nil : appearance == "dark" ? .dark : .light)
         .tint(axonAccentColor(accent))
         .onAppear {
@@ -136,37 +158,51 @@ struct HudView: View {
 
             Divider()
 
-            // Flow of answers using unified SharedAnswerView
-            VStack(alignment: .leading, spacing: AXSpacing.small) {
-                ForEach(prediction.answers.keys.sorted(), id: \.self) { key in
-                    if let answer = prediction.answers[key] {
-                        SharedAnswerView(name: key, answer: answer, isCompact: true)
-                        if key != prediction.answers.keys.sorted().last {
-                            Divider()
+            // Flow of answers inside a bounded ScrollView for growing results
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: AXSpacing.small) {
+                    ForEach(prediction.answers.keys.sorted(), id: \.self) { key in
+                        if let answer = prediction.answers[key] {
+                            SharedAnswerView(name: key, answer: answer, isCompact: true)
+                            if key != prediction.answers.keys.sorted().last {
+                                Divider()
+                            }
                         }
                     }
                 }
             }
+            .frame(maxHeight: 200)
 
             Divider()
 
             // Quick actions
             HStack {
-                Button(action: { store.copyMarkdownSummary(for: message) }) {
-                    Label("Copy Summary", systemImage: "doc.on.doc")
+                AXCopyButton(
+                    textToCopy: (try? VerdictExport.markdown(for: message)) ?? "",
+                    label: "Copy Summary",
+                    isBordered: false
+                ) {
+                    store.copyMarkdownSummary(for: message)
                 }
-                .buttonStyle(.borderless)
-                .controlSize(.small)
+
+                AXCopyButton(
+                    textToCopy: (try? VerdictExport.json(for: message)) ?? "",
+                    label: "Copy JSON",
+                    isBordered: false
+                ) {
+                    store.copyJSON(for: message)
+                }
 
                 Spacer()
 
-                Button("Open in Main Window") {
+                Button("Open in AXON") {
                     store.openInMainConversation(text: message.text, prediction: prediction)
                     openFullApp()
                 }
                 .buttonStyle(.borderless)
                 .controlSize(.small)
                 .foregroundStyle(.tint)
+                .accessibilityLabel("Open result in main AXON window")
             }
         }
     }
@@ -187,12 +223,13 @@ struct HudView: View {
         }
     }
 
+    /// Stable window identity: finds window by identifier "mainWindow" or uses openWindow(id: "main")
     private func openFullApp() {
         NSApp.activate(ignoringOtherApps: true)
-        if let window = NSApp.windows.first(where: {
-            $0.title == "AXON" || $0.title.hasPrefix("AXON") || $0.title == "Axon" || $0.title.hasPrefix("Axon") || $0.title == "Laya" || $0.identifier?.rawValue == "main"
-        }) {
+        if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "mainWindow" }) {
             window.makeKeyAndOrderFront(nil)
+        } else {
+            openWindow(id: "main")
         }
     }
 }

@@ -5,6 +5,7 @@ import Charts
 struct Inspector: View {
     @Bindable var store: Store
     @State private var showQuestionBuilder = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geometry in
@@ -35,7 +36,7 @@ struct Inspector: View {
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
         }
         .padding(AXSpacing.regular)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(AXColor.canvas)
         .sheet(isPresented: $showQuestionBuilder) {
             QuestionBuilder { id, definition in try store.addQuestion(id: id, definition: definition) }
         }
@@ -131,25 +132,18 @@ struct Inspector: View {
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Button {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(store.schema, forType: .string)
-                        } label: {
-                            Label("Copy", systemImage: "doc.on.doc")
-                        }
-                        .buttonStyle(.borderless)
-                        .controlSize(.small)
-                        .help("Copy schema JSON to clipboard")
-                        .accessibilityLabel("Copy schema JSON")
+                        AXCopyButton(textToCopy: store.schema, label: "Copy", isBordered: false)
                     }
 
+                    // Editable TextEditor (word-wrapping preserved) when customSchema is true;
+                    // read-only Text with horizontal scrollbar when preset.
                     if store.customSchema {
                         TextEditor(text: $store.schema)
                             .font(.system(size: 11, design: .monospaced))
                             .scrollContentBackground(.hidden)
                             .onChange(of: store.schema) { _, _ in store.saveCustomSchema() }
                             .frame(minHeight: 120, maxHeight: 280)
-                            .accessibilityLabel("Editable question schema")
+                            .accessibilityLabel("Editable question schema in JSON")
                     } else {
                         ScrollView([.horizontal, .vertical]) {
                             Text(store.schema)
@@ -161,25 +155,30 @@ struct Inspector: View {
                         }
                         .scrollIndicators(.visible)
                         .frame(maxHeight: 280)
-                        .accessibilityLabel("Preset question schema")
+                        .accessibilityLabel("Preset question schema in JSON")
                     }
-                }
 
-                HStack {
-                    Button("Start blank") {
-                        store.schema = "{}"
-                        store.setCustomSchemaEnabled(true)
+                    Divider()
+
+                    // Card footer actions enclosed inside the card
+                    HStack {
+                        Button("Start Blank") {
+                            store.schema = "{}"
+                            store.setCustomSchemaEnabled(true)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityLabel("Start with blank custom schema")
+
+                        Spacer()
+
+                        Button("Restore Preset") {
+                            store.setCustomSchemaEnabled(false)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityLabel("Restore preset question schema")
                     }
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
-
-                    Spacer()
-
-                    Button("Restore preset") {
-                        store.setCustomSchemaEnabled(false)
-                    }
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -195,17 +194,8 @@ struct Inspector: View {
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(store.latest?.raw ?? "", forType: .string)
-                    } label: {
-                        Label("Copy", systemImage: "doc.on.doc")
-                    }
-                    .buttonStyle(.borderless)
-                    .controlSize(.small)
-                    .disabled(store.latest?.raw == nil)
-                    .help("Copy original JSON response to clipboard")
-                    .accessibilityLabel("Copy JSON response")
+                    AXCopyButton(textToCopy: store.latest?.raw ?? "", label: "Copy", isBordered: false)
+                        .disabled(store.latest?.raw == nil)
                 }
 
                 ScrollView([.horizontal, .vertical]) {
@@ -232,6 +222,7 @@ struct Inspector: View {
                         Circle()
                             .fill(store.online ? Color.green : Color.secondary)
                             .frame(width: 8, height: 8)
+                            .axAnimation(AXMotion.quick, value: store.online, reduceMotion: reduceMotion)
                         Text(store.online ? "Apple MLX Metal" : "Local Engine")
                             .font(.subheadline.weight(.semibold))
                         Spacer()
@@ -256,6 +247,7 @@ struct Inspector: View {
                             Text("\(result.latency_ms, specifier: "%.1f")")
                                 .font(.system(size: 28, weight: .light, design: .rounded))
                                 .monospacedDigit()
+                                .contentTransition(.numericText(value: result.latency_ms))
                             Text("ms").font(.callout).foregroundStyle(.secondary)
                             Spacer()
                             Text(pluralized(result.answers.count, "decision"))
@@ -304,7 +296,9 @@ struct Inspector: View {
     private func latencyBadge(_ title: String, _ value: Double) -> some View {
         VStack(alignment: .leading, spacing: AXSpacing.xxSmall) {
             Text(title).foregroundStyle(.secondary)
-            Text("\(value, specifier: "%.1f") ms").monospacedDigit()
+            Text("\(value, specifier: "%.1f") ms")
+                .monospacedDigit()
+                .contentTransition(.numericText(value: value))
         }
         .font(.caption)
         .frame(maxWidth: .infinity, alignment: .leading)

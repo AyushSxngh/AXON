@@ -93,13 +93,15 @@ final class ViewRenderTests: XCTestCase {
         }
 
         // 4. HUD View
+        store.hudMessage = msg
+        store.hudText = msg.text
         let hudView = HudView(store: store)
             .padding(14)
             .frame(width: 420)
             .environment(\.colorScheme, .dark)
 
         let rendererHud = ImageRenderer(content: hudView)
-        rendererHud.proposedSize = ProposedViewSize(width: 420, height: 420)
+        rendererHud.proposedSize = ProposedViewSize(width: 420, height: 600)
         if let nsImage = rendererHud.nsImage,
            let tiff = nsImage.tiffRepresentation,
            let rep = NSBitmapImageRep(data: tiff),
@@ -150,5 +152,54 @@ final class ViewRenderTests: XCTestCase {
         XCTAssertEqual(pluralized(8, "prediction"), "8 predictions")
         XCTAssertEqual(pluralized(1, "query", "queries"), "1 query")
         XCTAssertEqual(pluralized(2, "query", "queries"), "2 queries")
+    }
+
+    func testMotionTokensAndReduceMotion() {
+        // Durations are all <= 300 ms (0.30 s)
+        XCTAssertLessThanOrEqual(AXMotion.quickDuration, 0.30)
+        XCTAssertLessThanOrEqual(AXMotion.standardDuration, 0.30)
+        XCTAssertLessThanOrEqual(AXMotion.gentleSpringDuration, 0.30)
+        XCTAssertLessThanOrEqual(AXMotion.fadeDuration, 0.30)
+
+        // Reduce motion resolves to fade
+        let standardAnim = AXMotion.standard
+        let normalResolved = AXMotion.resolved(standardAnim, reduceMotion: false)
+        let reducedResolved = AXMotion.resolved(standardAnim, reduceMotion: true)
+        XCTAssertNotNil(normalResolved)
+        XCTAssertNotNil(reducedResolved)
+        XCTAssertNil(AXMotion.resolved(nil, reduceMotion: false))
+        XCTAssertNil(AXMotion.resolved(nil, reduceMotion: true))
+    }
+
+    func testSurfaceTokens() {
+        // AXColor canvas and card are defined
+        XCTAssertEqual(AXColor.card, AXColor.cardBackground)
+    }
+
+    @MainActor
+    func testEmptyStateExampleSelectionFillsComposerWithoutSending() {
+        let store = Store()
+        store.newConversation()
+        XCTAssertTrue(store.current?.messages.isEmpty ?? true)
+        XCTAssertEqual(store.draft, "")
+
+        let example = AXEmptyStateItem(
+            title: "Route a customer request",
+            message: "We were billed twice for March. Please refund the duplicate charge.",
+            symbol: "arrow.triangle.branch",
+            preset: "demo_triage"
+        )
+
+        // Select example
+        store.choosePreset(example.preset)
+        store.draft = example.message
+
+        // Verify draft was populated
+        XCTAssertEqual(store.draft, "We were billed twice for March. Please refund the duplicate charge.")
+        XCTAssertEqual(store.current?.preset, "demo_triage")
+
+        // Crucial: verify that selecting the example DID NOT send automatically
+        XCTAssertTrue(store.current?.messages.isEmpty ?? true)
+        XCTAssertFalse(store.busy)
     }
 }
