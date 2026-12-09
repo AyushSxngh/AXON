@@ -309,11 +309,4 @@ The base checkpoints sit below the majority-class baseline here — the capabili
 
 ---
 
-## Links
-
-- **GitHub:** https://github.com/NandhaKishorM/laya
-- **PyPI:** https://pypi.org/project/laya/
-- **Live Demo:** https://huggingface.co/spaces/convaiinnovations/laya-demo
-- **Write-up:** [Read on Dev.to](https://dev.to/nandakishor_m_6cc0adfde9f/i-built-non-autoregressive-decision-models-a-year-ago-then-a-frontier-lab-called-it-a-18me)
-
 Apache 2.0 · Convai Innovations
